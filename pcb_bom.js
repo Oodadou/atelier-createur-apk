@@ -1,0 +1,1868 @@
+/* Pièces des circuits imprimés KiCad (Cartes_KiCad_Atelier) : catalogue + quantités par carte. Généré par outils/kicad/bom.py */
+(function (G) {
+  G.PCBBOM = {
+ "pieces": {
+  "mkds2": {
+   "nom": "Bornier à vis 2 points, pas 5,08 mm (Phoenix Contact MKDS 1,5/2-5,08, réf. 1715721)",
+   "fou": "RS",
+   "ref": "193-0564 (sachet de 5)",
+   "aut": "Rapid 52-3852 ; génériques « KF301-2P » sur AliExpress",
+   "prix": 0.5,
+   "cond": "à l'unité"
+  },
+  "mkds3": {
+   "nom": "Bornier à vis 3 points, pas 5,08 mm (Phoenix Contact MKDS 1,5/3-5,08, réf. 1715734)",
+   "fou": "Farnell",
+   "ref": "3041530",
+   "aut": "RS 193-0570 ; Rapid 52-3854 ; génériques « KF301-3P »",
+   "prix": 0.7,
+   "cond": "à l'unité"
+  },
+  "sock20": {
+   "nom": "Barrette femelle 20 contacts, pas 2,54 mm, à recouper (Würth 61302011821)",
+   "fou": "RS",
+   "ref": "205-3211 (sachet de 5)",
+   "aut": "Bürklin 56F8248 ; DigiKey 732-61302011821-ND ; barrettes femelles 1×20 génériques",
+   "prix": 0.9,
+   "cond": "1 barrette par rangée de la carte Arduino / ESP32 (on coupe à 15 ou 19 : on sacrifie le contact suivant)"
+  },
+  "pin40": {
+   "nom": "Barrette mâle sécable 40 contacts, pas 2,54 mm (Würth 61304011121)",
+   "fou": "RS",
+   "ref": "828-1642 (sachet de 5)",
+   "aut": "Farnell 2356175 ; barrettes mâles 1×40 génériques",
+   "prix": 0.9,
+   "cond": "se coupe à la pince en morceaux de 3 à 9 contacts"
+  },
+  "c100n": {
+   "nom": "Condensateur céramique 100 nF 50 V, pas 5,08 mm (KEMET C322C104K5R5TA)",
+   "fou": "RS",
+   "ref": "538-1433 (sachet de 5)",
+   "aut": "RS 538-1449 (KEMET C322C104M5U5TA) si rupture",
+   "prix": 0.25,
+   "cond": "à l'unité"
+  },
+  "c100u": {
+   "nom": "Condensateur chimique 100 µF 25 V, Ø 6,3 mm pas 2,5 mm (Panasonic EEU-FR1E101)",
+   "fou": "RS",
+   "ref": "739-6812 (sachet de 25)",
+   "aut": "Panasonic EEU-FC1E101S (RS 449-1040)",
+   "prix": 0.15,
+   "cond": "à l'unité ; attention au sens (bande « − » côté GND)"
+  },
+  "c10u": {
+   "nom": "Condensateur chimique 10 µF 50 V, Ø 5 mm pas 2 mm (Panasonic EEU-FR1H100)",
+   "fou": "RS",
+   "ref": "766-0084 (sachet de 25)",
+   "aut": "Panasonic EEU-FC1H100L (RS 571-256)",
+   "prix": 0.15,
+   "cond": "à l'unité ; attention au sens"
+  },
+  "entretoise": {
+   "nom": "Entretoise hexagonale M3 × 10 mm femelle-femelle laiton nickelé (Ettinger 05.03.103) + vis M3 × 6",
+   "fou": "Farnell",
+   "ref": "1466761",
+   "aut": "RS 176-8403 (Würth 970100321, sachet de 10)",
+   "prix": 0.3,
+   "cond": "1 par trou de fixation"
+  },
+  "pcb": {
+   "nom": "Circuit imprimé (lot de 5) fabriqué d'après le fichier Gerber",
+   "fou": "JLCPCB",
+   "ref": "FR-4 2 couches 1,6 mm, finition HASL",
+   "aut": "PCBWay ; Aisler (Europe) ; Eurocircuits (Europe, plus cher)",
+   "prix": 0,
+   "cond": "dès 2 $ les 5 jusqu'à 100 × 100 mm ; plus grand : prix affiché au dépôt du fichier ; port en plus"
+  },
+  "r4_7k": {
+   "nom": "Résistance 4,7 kΩ 1/4 W 1 % film métallique (Yageo MFR-25FTE52-4K7)",
+   "fou": "RS",
+   "ref": "199-7625 (bande de 100)",
+   "aut": "ou un assortiment de résistances 1/4 W (déjà dans « Résistances et condensateurs »)",
+   "prix": 0.05,
+   "cond": "à l'unité"
+  },
+  "r10k": {
+   "nom": "Résistance 10 kΩ 1/4 W 1 % film métallique (Yageo MFR-25FTE52-10K)",
+   "fou": "RS",
+   "ref": "199-7658 (bande de 100)",
+   "aut": "ou un assortiment de résistances 1/4 W (déjà dans « Résistances et condensateurs »)",
+   "prix": 0.05,
+   "cond": "à l'unité"
+  },
+  "r100k": {
+   "nom": "Résistance 100 kΩ 1/4 W 1 % film métallique (Yageo MFR-25FTE52-100K)",
+   "fou": "RS",
+   "ref": "199-7656 (bande de 100)",
+   "aut": "ou un assortiment de résistances 1/4 W (déjà dans « Résistances et condensateurs »)",
+   "prix": 0.05,
+   "cond": "à l'unité"
+  },
+  "r1m": {
+   "nom": "Résistance 1 MΩ 1/4 W 1 % film métallique (Yageo MFR-25FTE52-1M)",
+   "fou": "RS",
+   "ref": "chercher « MFR-25FTE52-1M »",
+   "aut": "ou un assortiment de résistances 1/4 W (déjà dans « Résistances et condensateurs »)",
+   "prix": 0.05,
+   "cond": "à l'unité"
+  },
+  "r6_8k": {
+   "nom": "Résistance 6,8 kΩ 1/4 W 1 % film métallique (Yageo MFR-25FTE52-6K8)",
+   "fou": "RS",
+   "ref": "chercher « MFR-25FTE52-6K8 »",
+   "aut": "ou un assortiment de résistances 1/4 W (déjà dans « Résistances et condensateurs »)",
+   "prix": 0.05,
+   "cond": "à l'unité"
+  },
+  "r47k": {
+   "nom": "Résistance 47 kΩ 1/4 W 1 % film métallique (Yageo MFR-25FTE52-47K)",
+   "fou": "RS",
+   "ref": "chercher « MFR-25FTE52-47K »",
+   "aut": "ou un assortiment de résistances 1/4 W (déjà dans « Résistances et condensateurs »)",
+   "prix": 0.05,
+   "cond": "à l'unité"
+  },
+  "r27k": {
+   "nom": "Résistance 27 kΩ 1/4 W 1 % film métallique (Yageo MFR-25FTE52-27K)",
+   "fou": "RS",
+   "ref": "chercher « MFR-25FTE52-27K »",
+   "aut": "ou un assortiment de résistances 1/4 W (déjà dans « Résistances et condensateurs »)",
+   "prix": 0.05,
+   "cond": "à l'unité"
+  },
+  "r22k": {
+   "nom": "Résistance 22 kΩ 1/4 W 1 % film métallique (Yageo MFR-25FTE52-22K)",
+   "fou": "RS",
+   "ref": "chercher « MFR-25FTE52-22K »",
+   "aut": "ou un assortiment de résistances 1/4 W (déjà dans « Résistances et condensateurs »)",
+   "prix": 0.05,
+   "cond": "à l'unité"
+  },
+  "r15k": {
+   "nom": "Résistance 15 kΩ 1/4 W 1 % film métallique (Yageo MFR-25FTE52-15K)",
+   "fou": "RS",
+   "ref": "chercher « MFR-25FTE52-15K »",
+   "aut": "ou un assortiment de résistances 1/4 W (déjà dans « Résistances et condensateurs »)",
+   "prix": 0.05,
+   "cond": "à l'unité"
+  },
+  "r10m": {
+   "nom": "Résistance 10 MΩ 1/4 W 5 % couche métallisée (Vishay VR25000001005JA100)",
+   "fou": "RS",
+   "ref": "484-4595 (sachet de 25)",
+   "aut": "ou un assortiment de résistances 1/4 W (déjà dans « Résistances et condensateurs »)",
+   "prix": 0.05,
+   "cond": "à l'unité"
+  }
+ },
+ "cartes": {
+  "abri_solaire_base": {
+   "nom": "abri_solaire",
+   "l": 104,
+   "h": 77,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 2,
+    "mkds2": 7,
+    "r100k": 1,
+    "r6_8k": 1,
+    "c100n": 2,
+    "r10k": 1,
+    "c100u": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "air_atelier_base": {
+   "nom": "air_atelier",
+   "l": 90,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "air_atelier_confort": {
+   "nom": "air_atelier",
+   "l": 104,
+   "h": 75,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 4,
+    "mkds3": 2,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "alarme_fosse_base": {
+   "nom": "alarme_fosse",
+   "l": 94,
+   "h": 75,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 6,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "alarme_fosse_pro": {
+   "nom": "alarme_fosse",
+   "l": 108,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 8,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "alarme_gel_base": {
+   "nom": "alarme_gel",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 2,
+    "mkds3": 2,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "alarme_gel_pro": {
+   "nom": "alarme_gel",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 2,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "arrosage_base": {
+   "nom": "arrosage",
+   "l": 95,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "arrosage_confort": {
+   "nom": "arrosage",
+   "l": 94,
+   "h": 87,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 4,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "arrosage_meteo_base": {
+   "nom": "arrosage_meteo",
+   "l": 95,
+   "h": 75,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 2,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "arrosage_meteo_pro": {
+   "nom": "arrosage_meteo",
+   "l": 95,
+   "h": 75,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 2,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "arrosage_pro": {
+   "nom": "arrosage",
+   "l": 94,
+   "h": 87,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 6,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "arrosage_web_base": {
+   "nom": "arrosage_web",
+   "l": 95,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "arrosage_web_confort": {
+   "nom": "arrosage_web",
+   "l": 94,
+   "h": 87,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 4,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "arrosage_web_pro": {
+   "nom": "arrosage_web",
+   "l": 94,
+   "h": 87,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 6,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "aspiration_base": {
+   "nom": "aspiration",
+   "l": 85,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 4,
+    "mkds3": 1,
+    "r10k": 2,
+    "c10u": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "aspiration_confort": {
+   "nom": "aspiration",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 4,
+    "mkds3": 1,
+    "r10k": 4,
+    "c10u": 2,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "aspiration_pro": {
+   "nom": "aspiration",
+   "l": 104,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 4,
+    "mkds3": 3,
+    "r10k": 4,
+    "c10u": 2,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "boite_lettres_base": {
+   "nom": "boite_lettres",
+   "l": 68,
+   "h": 50,
+   "trous": 3,
+   "pieces": {
+    "mkds2": 3,
+    "r100k": 4,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 5
+  },
+  "chatiere_base": {
+   "nom": "chatiere",
+   "l": 90,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "chatiere_confort": {
+   "nom": "chatiere",
+   "l": 100,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 2,
+    "mkds3": 4,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "chatiere_pro": {
+   "nom": "chatiere",
+   "l": 100,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 2,
+    "mkds3": 4,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 3
+  },
+  "chauffe_eau_solaire_base": {
+   "nom": "chauffe_eau_solaire",
+   "l": 100,
+   "h": 77,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 6,
+    "mkds2": 3,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "chauffe_eau_solaire_confort": {
+   "nom": "chauffe_eau_solaire",
+   "l": 100,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 7,
+    "mkds2": 3,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "chauffe_eau_solaire_pro": {
+   "nom": "chauffe_eau_solaire",
+   "l": 133,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 9,
+    "mkds2": 3,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "compost_base": {
+   "nom": "compost",
+   "l": 83,
+   "h": 65,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 2,
+    "mkds3": 1,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "compte_tours_base": {
+   "nom": "compte_tours",
+   "l": 90,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "compte_tours_confort": {
+   "nom": "compte_tours",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 2,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "compteur_pluie_base": {
+   "nom": "compteur_pluie",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 1,
+    "mkds3": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "compteur_pluie_pro": {
+   "nom": "compteur_pluie",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 1,
+    "mkds3": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "congelateur_base": {
+   "nom": "congelateur",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 1,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "congelateur_pro": {
+   "nom": "congelateur",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 2,
+    "mkds2": 2,
+    "r4_7k": 1,
+    "r47k": 1,
+    "r10k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "delestage_base": {
+   "nom": "delestage",
+   "l": 99,
+   "h": 77,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 6,
+    "r100k": 1,
+    "r6_8k": 1,
+    "c100n": 2,
+    "c100u": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "delestage_confort": {
+   "nom": "delestage",
+   "l": 95,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 5,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "delestage_pro": {
+   "nom": "delestage",
+   "l": 95,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 7,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "distributeur_croquettes_base": {
+   "nom": "distributeur_croquettes",
+   "l": 113,
+   "h": 65,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 4,
+    "c100u": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 19
+  },
+  "distributeur_croquettes_confort": {
+   "nom": "distributeur_croquettes",
+   "l": 114,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 4,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 15
+  },
+  "distributeur_croquettes_pro": {
+   "nom": "distributeur_croquettes",
+   "l": 134,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 4,
+    "r47k": 1,
+    "r10k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 23
+  },
+  "distributeur_croquettes_simple": {
+   "nom": "distributeur_croquettes",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 6
+  },
+  "escalier_base": {
+   "nom": "escalier",
+   "l": 83,
+   "h": 65,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 1,
+    "mkds3": 3,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "escalier_pro": {
+   "nom": "escalier",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 1,
+    "mkds3": 3,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "fermentation_base": {
+   "nom": "fermentation",
+   "l": 104,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 4,
+    "mkds3": 2,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "fermentation_confort": {
+   "nom": "fermentation",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 1,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "fermentation_pro": {
+   "nom": "fermentation",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 2,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "fuite_eau_base": {
+   "nom": "fuite_eau",
+   "l": 99,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 2,
+    "mkds2": 7,
+    "r1m": 4,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "fuite_eau_pro": {
+   "nom": "fuite_eau",
+   "l": 99,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 7,
+    "r1m": 4,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "garage_base": {
+   "nom": "garage",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 2,
+    "mkds3": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "humidite_bois_base": {
+   "nom": "humidite_bois",
+   "l": 83,
+   "h": 65,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "r10m": 1,
+    "c100n": 2,
+    "c100u": 1,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "lampe_solaire_base": {
+   "nom": "lampe_solaire",
+   "l": 104,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 2,
+    "mkds2": 4,
+    "r10k": 1,
+    "r100k": 1,
+    "r6_8k": 1,
+    "c100n": 2,
+    "c100u": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "lampe_solaire_confort": {
+   "nom": "lampe_solaire",
+   "l": 104,
+   "h": 50,
+   "trous": 2,
+   "pieces": {
+    "mkds3": 2,
+    "mkds2": 4,
+    "r10k": 1,
+    "r100k": 1,
+    "r22k": 1,
+    "c100n": 3,
+    "c100u": 1,
+    "pin40": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 7
+  },
+  "lampe_tactile_base": {
+   "nom": "lampe_tactile",
+   "l": 83,
+   "h": 65,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 3
+  },
+  "linky_base": {
+   "nom": "linky",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 5,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "linky_pro": {
+   "nom": "linky",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 5,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "meteo_base": {
+   "nom": "meteo",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "meteo_pro": {
+   "nom": "meteo",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 1,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "moniteur_batterie_base": {
+   "nom": "moniteur_batterie",
+   "l": 99,
+   "h": 77,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 6,
+    "r100k": 1,
+    "r6_8k": 1,
+    "c100n": 2,
+    "c100u": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "moniteur_batterie_confort": {
+   "nom": "moniteur_batterie",
+   "l": 95,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 5,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "moniteur_batterie_pro": {
+   "nom": "moniteur_batterie",
+   "l": 95,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 7,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "niveau_cuve_base": {
+   "nom": "niveau_cuve",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "niveau_cuve_pro": {
+   "nom": "niveau_cuve",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "pluviometre_base": {
+   "nom": "pluviometre",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "pluviometre_pro": {
+   "nom": "pluviometre",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "pompe_fil_soleil_base": {
+   "nom": "pompe_fil_soleil",
+   "l": 94,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 6,
+    "r100k": 1,
+    "r22k": 1,
+    "c100n": 2,
+    "c100u": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "pompe_fil_soleil_pro": {
+   "nom": "pompe_fil_soleil",
+   "l": 94,
+   "h": 75,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 6,
+    "r100k": 1,
+    "r15k": 1,
+    "c100n": 2,
+    "c100u": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "pompe_recup_base": {
+   "nom": "pompe_recup",
+   "l": 99,
+   "h": 77,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 6,
+    "mkds3": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "pompe_recup_confort": {
+   "nom": "pompe_recup",
+   "l": 99,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 8,
+    "mkds3": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "pompe_recup_pro": {
+   "nom": "pompe_recup",
+   "l": 123,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 5,
+    "mkds2": 8,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "porte_poulailler_base": {
+   "nom": "porte_poulailler",
+   "l": 99,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 5,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "porte_poulailler_confort": {
+   "nom": "porte_poulailler",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 4,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "porte_poulailler_pro": {
+   "nom": "porte_poulailler",
+   "l": 123,
+   "h": 107,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 6,
+    "r100k": 1,
+    "r27k": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "poulailler_securite_base": {
+   "nom": "poulailler_securite",
+   "l": 95,
+   "h": 77,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 5,
+    "mkds2": 5,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "poulailler_securite_pro": {
+   "nom": "poulailler_securite",
+   "l": 95,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 5,
+    "mkds2": 5,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "poulailler_web_base": {
+   "nom": "poulailler_web",
+   "l": 99,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 5,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "poulailler_web_confort": {
+   "nom": "poulailler_web",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 4,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "poulailler_web_pro": {
+   "nom": "poulailler_web",
+   "l": 99,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 1,
+    "mkds2": 6,
+    "r100k": 1,
+    "r27k": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "prise_energie_base": {
+   "nom": "prise_energie",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "prise_energie_pro": {
+   "nom": "prise_energie",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "production_solaire_base": {
+   "nom": "production_solaire",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 1,
+    "mkds3": 2,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "production_solaire_pro": {
+   "nom": "production_solaire",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 1,
+    "mkds3": 2,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "radar_vitesse_base": {
+   "nom": "radar_vitesse",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 1,
+    "mkds3": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "radar_vitesse_pro": {
+   "nom": "radar_vitesse",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 2,
+    "mkds3": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "recharge_surplus_base": {
+   "nom": "recharge_surplus",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "recharge_surplus_pro": {
+   "nom": "recharge_surplus",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "ruche_base": {
+   "nom": "ruche",
+   "l": 78,
+   "h": 50,
+   "trous": 3,
+   "pieces": {
+    "mkds3": 1,
+    "r4_7k": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 10
+  },
+  "ruche_lora_base": {
+   "nom": "ruche_lora",
+   "l": 78,
+   "h": 50,
+   "trous": 3,
+   "pieces": {
+    "mkds3": 1,
+    "r4_7k": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 10
+  },
+  "ruche_lora_pro": {
+   "nom": "ruche_lora",
+   "l": 78,
+   "h": 50,
+   "trous": 3,
+   "pieces": {
+    "mkds3": 1,
+    "r4_7k": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 10
+  },
+  "ruche_pro": {
+   "nom": "ruche",
+   "l": 78,
+   "h": 50,
+   "trous": 3,
+   "pieces": {
+    "mkds3": 1,
+    "mkds2": 1,
+    "r4_7k": 1,
+    "r100k": 2,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 11
+  },
+  "serre_base": {
+   "nom": "serre",
+   "l": 104,
+   "h": 77,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 5,
+    "r10k": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "serre_confort": {
+   "nom": "serre",
+   "l": 104,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 5,
+    "r10k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "serre_pro": {
+   "nom": "serre",
+   "l": 99,
+   "h": 87,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 4,
+    "mkds2": 7,
+    "r10k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "tableau_bord_base": {
+   "nom": "tableau_bord",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "tableau_bord_pro": {
+   "nom": "tableau_bord",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "thermo_alambic_base": {
+   "nom": "thermo_alambic",
+   "l": 83,
+   "h": 65,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 1,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "thermo_alambic_pro": {
+   "nom": "thermo_alambic",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 3,
+    "mkds3": 1,
+    "r4_7k": 1,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 4
+  },
+  "thermo_fumoir_base": {
+   "nom": "thermo_fumoir",
+   "l": 104,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 2,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 9
+  },
+  "thermo_fumoir_pro": {
+   "nom": "thermo_fumoir",
+   "l": 104,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 2,
+    "c100u": 1,
+    "c100n": 2,
+    "pin40": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 9
+  },
+  "tracker_base": {
+   "nom": "tracker",
+   "l": 90,
+   "h": 77,
+   "trous": 1,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 4,
+    "mkds2": 3,
+    "r10k": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 1,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "tracker_pro": {
+   "nom": "tracker",
+   "l": 94,
+   "h": 87,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 4,
+    "mkds2": 3,
+    "r10k": 2,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "veilleuse_pir_base": {
+   "nom": "veilleuse_pir",
+   "l": 90,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 2,
+    "mkds2": 3,
+    "r10k": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "ventil_cave_base": {
+   "nom": "ventil_cave",
+   "l": 95,
+   "h": 65,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 2,
+    "r10k": 2,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "ventil_cave_confort": {
+   "nom": "ventil_cave",
+   "l": 95,
+   "h": 75,
+   "trous": 2,
+   "pieces": {
+    "sock20": 2,
+    "mkds3": 3,
+    "mkds2": 2,
+    "r10k": 2,
+    "c100u": 1,
+    "c100n": 2,
+    "entretoise": 2,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  },
+  "wled_base": {
+   "nom": "wled",
+   "l": 94,
+   "h": 75,
+   "trous": 3,
+   "pieces": {
+    "sock20": 2,
+    "mkds2": 1,
+    "mkds3": 1,
+    "c100u": 1,
+    "c100n": 1,
+    "entretoise": 3,
+    "pcb": 1
+   },
+   "contactsMales": 0
+  }
+ }
+};
+})(typeof window !== "undefined" ? window : globalThis);

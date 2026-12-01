@@ -1,0 +1,4341 @@
+/* Électronique « clé en main » : à partir d'une description du montage (blocs, liaisons, câbles extérieurs, niveau),
+   l'appli calcule le schéma de câblage, le bilan d'alimentation, la section des câbles, le coffret et son implantation
+   sur rail DIN, les presse-étoupes, la nomenclature chiffrée, le montage pas à pas, les essais et le programme du niveau choisi. */
+(function (G) {
+  "use strict";
+  // ---------- bibliothèque de composants ----------
+  // din : largeur en modules de 18 mm sur rail DIN (0 = hors coffret) ; ma5 / ma12 : consommation (mA) sur le 5 V / 12 V
+  const LIB = {
+    nano: { w: 57, h: 43, nom: "Arduino Nano sur carte d'extension à borniers à vis", ref: "Arduino A000005 ✓ (RS 696-1667) ou clone USB-C ; carte « Nano Terminal Adapter »", ou: "RS, Conrad, AZ-Delivery", prix: 14, din: 4, ma5: 40 },
+    esp32: { w: 70, h: 60, nom: "ESP32 DevKit 38 broches sur carte d'extension à borniers", ref: "Espressif ESP32-DevKitC-32E ✓ (Mouser 356-ESP32-DEVKITC32E) ; carte borniers 38 broches", ou: "Mouser, RS, Conrad, AZ-Delivery", prix: 18, din: 5, ma5: 180 },
+    max31865: { nom: "Module MAX31865 version PT1000 (résistance de référence 4 300 Ω)", ref: "Adafruit 3648 (Gotronic 35867) — pas la 3328, qui est la version PT100", ou: "Gotronic, Mouser", prix: 12, din: 2, ma5: 5 },
+    pt1000: { nom: "Sonde PT1000 à plongeur Ø6 × 50 mm, câble silicone 1,5 m (−50 / +200 °C)", ref: "sonde PT1000 « capteur solaire » (câble silicone)", ou: "magasins solaire, Conrad", prix: 14, din: 0 },
+    ds18: { nom: "Sonde DS18B20 étanche inox, câble 2 m", ref: "DS18B20 version câblée", ou: "RS, Conrad", prix: 3, din: 0, ma5: 2 },
+    mosfet: { nom: "Module MOSFET logique D4184 (15 A) sur support DIN", ref: "module MOSFET D4184 ; diode 1N5822 en roue libre", ou: "Conrad, AZ-Delivery", prix: 4, din: 2 },
+    ssr: { nom: "Relais statique modulaire DIN, entrée 3–32 V CC, sortie 230 V CA ≥ 2 A", ref: "relais statique DIN (Finder série 77, Carlo Gavazzi, Crydom)", ou: "RS, Farnell, Würth", prix: 22, din: 1, ma5: 12 },
+    buck: { w: 43, h: 21, nom: "Convertisseur 12 V → 5 V 3 A (LM2596 ou MP1584) sur support DIN", ref: "DFRobot DFR0379 ✓ (LM2596 avec afficheur de tension : Farnell 3769933, Mouser) ou module LM2596 générique réglé à 5,1 V", ou: "Farnell, Mouser, AZ-Delivery, Amazon", prix: 4, din: 3 },
+    oled: { w: 27, h: 27, nom: "Écran OLED 0,96\" I2C SSD1306 (derrière la porte transparente)", ref: "module 128 × 64 I2C", ou: "Conrad, AZ-Delivery", prix: 5, din: 0, ma5: 20, interne: 1 },
+    bouton: { nom: "Bouton poussoir étanche IP67 Ø16 mm (sur le côté du coffret)", ref: "bouton IP67 16 mm à fermeture", ou: "RS, Conrad", prix: 4, din: 0, interne: 1 },
+    led: { nom: "Voyant LED rouge Ø8 mm + résistance 330 Ω", ref: "voyant 8 mm 5 V", ou: "RS, Conrad", prix: 2, din: 0, interne: 1 },
+    debit: { nom: "Débitmètre à effet Hall YF-B5 (½\", jusqu'à 110 °C) + pont 10 kΩ / 20 kΩ", ref: "YF-B5 laiton", ou: "Conrad, AZ-Delivery", prix: 9, din: 0, ma5: 15 },
+    pression: { nom: "Capteur de pression ¼\" 0–6 bar, sortie 0,5–4,5 V + pont 10 kΩ / 20 kΩ", ref: "transmetteur de pression 5 V inox", ou: "Conrad, AZ-Delivery", prix: 15, din: 0, ma5: 10 },
+    pompe12: { nom: "Pompe de circulation 12 V CC eau chaude (110 °C)", ref: "pompe solaire 12 V à balais ou à entrée vitesse", ou: "magasins solaire, Amazon", prix: 45, din: 0 },
+    circ230: { nom: "Circulateur 230 V « solaire »", ref: "Grundfos UPM3 Solar ou Wilo Para ST solaire", ou: "négoces chauffage", prix: 140, din: 0 },
+    contacteur: { nom: "Contacteur modulaire 25 A 2 NO, bobine 230 V", ref: "Hager ESC225 ; Schneider Acti9 iCT 25 A", ou: "Würth, Legallais, Rexel", prix: 30, din: 1 },
+    tmc: { w: 45, h: 35, nom: "Driver de moteur pas à pas TMC2209 (silencieux) sur carte porte-driver + condensateur 100 µF", ref: "Adafruit 6121 ✓ (TMC2209 sur borniers, Mouser / DigiKey 1528-6121-ND, ≈ 9 €) ; Trinamic TMC2209 SilentStepStick (Farnell 3131532, stock variable) ; BigTreeTech TMC2209 V1.3 (Amazon) + support à borniers. Mode autonome 1/8 de pas : MS1 et MS2 à la masse", ou: "Mouser, DigiKey, Farnell, Amazon", prix: 9, din: 0, ma5: 5 },
+    nema17: { nom: "Moteur pas à pas NEMA 17 (0,4 N·m, 1,5 A) + câble 4 fils", ref: "RS PRO 535-0489 ✓ (0,44 N·m, 1,68 A, axe Ø 5 à méplat, en stock RS) ; moins cher : StepperOnline 17HS15-1504S-X1 (0,45 N·m, 1,5 A, ≈ 9 €) ou 17HS4401", ou: "RS, StepperOnline, Amazon", prix: 12, din: 0 },
+    hx711: { w: 35, h: 22, nom: "Amplificateur de balance HX711", ref: "SparkFun SEN-13879 ✓ (Mouser 474-SEN-13879 ; RS 283-6587 indisponible) ou module HX711 vert générique", ou: "Mouser, DigiKey, AZ-Delivery", prix: 3, din: 0, ma5: 2 },
+    cellule: { nom: "Cellule de charge en barre 1 kg (chat) ou 5 kg (chien)", ref: "Adafruit 4540 (1 kg) ou 4541 (5 kg) ✓ (Mouser 485-4541) ; cellule en barre générique 1 / 5 kg à 4 fils", ou: "Mouser, Adafruit, AZ-Delivery", prix: 6, din: 0 },
+    rtc: { w: 38, h: 22, nom: "Horloge DS3231 avec pile CR2032 (garde l'heure sans courant)", ref: "Adafruit 3013 ✓ (DS3231, Mouser 485-3013, ≈ 15 €) ; générique ZS-042 (≈ 3 €) : retirer la diode de charge si pile CR2032 non rechargeable", ou: "Mouser, AZ-Delivery, Amazon", prix: 4, din: 0, ma5: 1 },
+    vl53: { nom: "Capteur laser de distance VL53L0X (niveau du réservoir)", ref: "Adafruit 3317 ✓ (VL53L0X, DigiKey 1528-1814-ND, The Pi Hut) ou module VL53L0X générique", ou: "DigiKey, Mouser, AZ-Delivery", prix: 6, din: 0, ma5: 20 },
+    fdxb: { w: 40, h: 22, nom: "Lecteur de puce d'identification animale 134,2 kHz FDX-B (WL-134) + bobine", ref: "module « WL-134 » 134,2 kHz FDX-B ISO 11784/85, sortie TTL 9600 bauds, livré avec antenne 97 × 97 mm (≈ 17 à 25 € sur eBay / AliExpress, chercher « WL-134 134.2K AGV FDX-B »)", ou: "eBay, AliExpress", prix: 15, din: 0, ma5: 50 },
+    rdm6300: { w: 38, h: 19, nom: "Lecteur RFID 125 kHz RDM6300 + antenne (sous la gamelle)", ref: "Seeed 113990014 ✓ (RDM6300 « 125 kHz RFID module UART », DigiKey 113990014-ND, Seeed) ; médailles EM4100 125 kHz", ou: "DigiKey, Seeed, AZ-Delivery", prix: 6, din: 0, ma5: 50 },
+    ups: { w: 70, h: 50, nom: "Module de secours DC-UPS 12 V + batterie plomb 12 V 1,3 Ah", ref: "mini-onduleur CC 12 V 1 A (ex. MHPower DL181-12, ≈ 28 €) ou module DC-UPS + batterie AGM 12 V 1,3 Ah", ou: "Kaufland, Amazon, Conrad", prix: 35, din: 0 },
+    relais1: { nom: "Module 1 relais 10 A à optocoupleur sur support DIN", ref: "module relais 1 voie (cavalier JD-VCC)", ou: "Conrad, AZ-Delivery", prix: 4, din: 3, ma5: 75 },
+    relais4: { nom: "Module 4 relais 10 A à optocoupleurs sur support DIN", ref: "module 4 relais, cavalier JD-VCC retiré (VCC 3,3 V, JD-VCC 5 V)", ou: "Conrad, AZ-Delivery", prix: 8, din: 4, ma5: 300 },
+    relais8: { nom: "Module 8 relais 10 A à optocoupleurs sur support DIN", ref: "module 8 relais, cavalier JD-VCC retiré", ou: "Conrad, AZ-Delivery", prix: 12, din: 7, ma5: 600 },
+    transfo24: { nom: "Transformateur modulaire 230 V / 24 V CA 25 VA (électrovannes)", ref: "transformateur de sécurité DIN 24 V (Legrand, Hager, Schneider)", ou: "Würth, Legallais, Rexel", prix: 30, din: 2 },
+    vanne12: { nom: "Électrovanne 12 V CC ¾\" normalement fermée", ref: "électrovanne 12 V NF (diode 1N4007 en parallèle)", ou: "Conrad, jardineries", prix: 12, din: 0 },
+    vanne24: { nom: "Électrovanne d'arrosage 24 V CA 1 pouce", ref: "Rain Bird 100-DV ou Hunter PGV", ou: "jardineries, négoces arrosage", prix: 25, din: 0 },
+    solcap: { nom: "Capteur d'humidité du sol capacitif v1.2 (résiné)", ref: "capteur capacitif v1.2 (pas le modèle à fourche)", ou: "Conrad, AZ-Delivery", prix: 3, din: 0, ma5: 5 },
+    pluvio: { nom: "Capteur de pluie à contact sec", ref: "Hunter Mini-Clik ou Rain Bird RSD-BEx", ou: "jardineries, négoces arrosage", prix: 30, din: 0 },
+    flotteur: { nom: "Interrupteur à flotteur à contact sec (inox ou PP)", ref: "flotteur à câble ou tige", ou: "Conrad, jardineries", prix: 5, din: 0 },
+    jsn: { nom: "Capteur à ultrasons étanche JSN-SR04T (niveau de la cuve)", ref: "JSN-SR04T v3", ou: "Conrad, AZ-Delivery", prix: 9, din: 0, ma5: 30 },
+    pompe230: { nom: "Pompe de surface ou immergée 230 V", ref: "pompe d'arrosage / de relevage 230 V", ou: "jardineries, négoces", prix: 120, din: 0 },
+    relaisAuto: { nom: "Relais de puissance 12 V 40 A (type automobile) + support, commandé par module MOSFET", ref: "relais Bosch 0 332 019 150 ou équivalent + support à vis ; diode 1N4007 sur la bobine", ou: "Würth, centres auto, Conrad", prix: 14, din: 3, ma5: 0 },
+    ina226: { nom: "Module INA226 (tension, courant) + shunt externe", ref: "module INA226 (retirer R100) ; shunt 50 A / 75 mV ou 100 A / 75 mV", ou: "Conrad, AZ-Delivery", prix: 14, din: 2, ma5: 1 },
+    buzzer: { nom: "Buzzer actif 5 V (alarme)", ref: "buzzer actif 5 V", ou: "Conrad, RS", prix: 1, din: 0, ma5: 30, interne: 1 },
+    drv8871: { nom: "Pont en H DRV8871 (3,6 A, protégé) sur support DIN", ref: "module DRV8871", ou: "Conrad, Adafruit (revendeurs), AZ-Delivery", prix: 8, din: 2, ma5: 2 },
+    motoreduc: { nom: "Motoréducteur 12 V 10–30 tr/min + tambour de ficelle", ref: "motoréducteur 37 mm 12 V", ou: "Conrad, AZ-Delivery", prix: 14, din: 0 },
+    fdc: { nom: "Fins de course étanches (microrupteurs à levier IP67)", ref: "microrupteur IP67 à galet", ou: "RS, Conrad", prix: 4, din: 0 },
+    ldr: { nom: "Photorésistance (LDR) + 10 kΩ, dans un tube transparent", ref: "LDR GL5528", ou: "Conrad, RS", prix: 1, din: 0 },
+    sct013: { nom: "Pince ampèremétrique SCT-013-030 (30 A → 1 V) + 2 × 10 kΩ + 10 µF (point milieu)", ref: "YHDC SCT-013-030", ou: "Conrad, AZ-Delivery, Amazon", prix: 9, din: 0 },
+    relais230: { nom: "Relais d'interface bobine 230 V CA (détection secteur, contact sec)", ref: "Finder 38.51.0.240.0060 ou équivalent", ou: "Würth, Legallais, Farnell", prix: 16, din: 1 },
+    ilsPorte: { nom: "Contact de porte ILS + aimant", ref: "contact magnétique NF", ou: "Conrad, RS", prix: 3, din: 0 },
+    resist: { nom: "Résistance d'appoint du ballon (existante ou kit 1,5–3 kW)", ref: "résistance blindée stéatite du ballon", ou: "négoces chauffage", prix: 0, din: 0 },
+  };
+  const ALIMS = [["Mean Well HDR-15-12 (12 V 1,25 A, rail DIN)", 15, 1, 22], ["Mean Well HDR-30-12 (12 V 2 A, rail DIN)", 24, 2, 28], ["Mean Well HDR-60-12 (12 V 4,5 A, rail DIN)", 54, 3, 38], ["Mean Well HDR-100-12N (12 V 7,1 A, rail DIN)", 85, 4, 55]];
+  const ADAPT = [["Bloc secteur 12 V 1 A certifié CE (jack 5,5 × 2,1 mm)", 12, 0, 12], ["Bloc secteur 12 V 2 A certifié CE (jack 5,5 × 2,1 mm)", 24, 0, 15], ["Bloc secteur 12 V 3 A certifié CE (jack 5,5 × 2,1 mm)", 36, 0, 19], ["Bloc secteur 12 V 5 A certifié CE (jack 5,5 × 2,1 mm)", 60, 0, 25]];
+  // implantation sur une plaque (électronique intégrée dans un meuble) : rangées successives
+  function plaque(items, Wp) {
+    let x = 8, y = 8, hr = 0; const pos = [];
+    items.forEach((it, i) => { if (x + it.w + 8 > Wp) { x = 8; y += hr + 10; hr = 0; } pos.push({ ...it, x, y, n: i + 1 }); x += it.w + 10; hr = Math.max(hr, it.h); });
+    const Hp = y + hr + 8, k = 2.2;
+    let s = `<svg viewBox="0 0 ${Wp * k + 20} ${Hp * k + 40}" style="width:100%;max-width:${Wp * k + 20}px;height:auto;background:#fff;border:1px solid #ddd;border-radius:8px;font-family:system-ui,sans-serif" role="img" aria-label="Implantation sur la plaque"><rect x="10" y="10" width="${Wp * k}" height="${Hp * k}" rx="6" fill="#f3e9d8" stroke="#8b5a2b"/>`;
+    pos.forEach((q) => { s += `<rect x="${10 + q.x * k}" y="${10 + q.y * k}" width="${q.w * k}" height="${q.h * k}" rx="4" fill="${q.c || "#e7f5ff"}" stroke="#495057"/><circle cx="${10 + (q.x + q.w / 2) * k}" cy="${10 + (q.y + q.h / 2) * k}" r="11" fill="#fff" stroke="#495057"/><text x="${10 + (q.x + q.w / 2) * k}" y="${14 + (q.y + q.h / 2) * k}" font-size="11" font-weight="700" text-anchor="middle">${q.n}</text>`;
+      [[q.x + 3, q.y + 3], [q.x + q.w - 3, q.y + 3], [q.x + 3, q.y + q.h - 3], [q.x + q.w - 3, q.y + q.h - 3]].forEach(([a, b]) => { s += `<circle cx="${10 + a * k}" cy="${10 + b * k}" r="2.5" fill="#868e96"/>`; }); });
+    s += `<text x="10" y="${Hp * k + 30}" font-size="11" fill="#666">Plaque de contreplaqué 5 mm, ${Math.round(Wp)} × ${Math.round(Hp)} mm</text></svg>`;
+    return { svg: s + `<p class="muted" style="margin:4px 0">Points gris : entretoises nylon M3 × 10 (la plaque ne touche pas les soudures).</p><ol style="font-size:13.5px;margin-top:6px;columns:2;column-gap:24px">${pos.map((q) => `<li>${esc(q.nom)}</li>`).join("")}</ol>`, Hp };
+  }
+  const COFFRETS = [[8, 1, "Coffret étanche IP65, porte transparente, 1 rangée 8 modules", 35], [12, 1, "Coffret étanche IP65, porte transparente, 1 rangée 12 modules", 45], [24, 2, "Coffret étanche IP65, porte transparente, 2 rangées 24 modules", 75], [36, 3, "Coffret étanche IP65, porte transparente, 3 rangées 36 modules", 110], [48, 4, "Coffret étanche IP65, porte transparente, 4 rangées 48 modules", 150]];
+  const SECT = [0.25, 0.5, 0.75, 1, 1.5, 2.5, 4, 6, 10], FUS = [0.5, 1, 1.6, 2, 3.15, 4, 5, 6.3, 8, 10, 16, 20];
+  const COUL = { "+12V": "#d62828", "+5V": "#f08c00", "3V3": "#f08c00", GND: "#222", DATA: "#e9b400", PWM: "#7b2cbf", I2C: "#1c7ed6", SPI: "#2b8a3e", AN: "#0c8599", ON: "#c2255c", PT: "#868e96", L: "#8b5a2b", N: "#1864ab", PE: "#5c940d" };
+  const fr = (x, d) => Number(x).toLocaleString("fr-FR", { maximumFractionDigits: d == null ? 1 : d });
+  const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ---------- câbles ----------
+  function cable(run) {
+    const out = { ...run };
+    if (run.t === "dc") { // chute de tension ≤ 3 %
+      const Smin = 2 * run.L * run.I * 0.0175 / (0.03 * run.U); out.S = SECT.find((s) => s >= Math.max(Smin, 0.75)) || 10;
+      out.chute = 2 * run.L * run.I * 0.0175 / out.S / run.U * 100; out.ref = (run.ext ? "H07RN-F" : "H05VV-F") + " 2 × " + fr(out.S, 2) + " mm²"; out.od = out.S <= 1 ? 7 : out.S <= 2.5 ? 9.5 : 11;
+      out.note = "Chute de tension " + fr(out.chute, 1) + " % (≤ 3 %)."; }
+    else if (run.t === "ac") { out.S = run.I > 13 ? 4 : run.I > 8 ? 2.5 : 1.5; out.ref = "H07RN-F 3G" + fr(out.S, 1) + " (phase, neutre, terre)"; out.od = out.S <= 1.5 ? 9.5 : out.S <= 2.5 ? 11.5 : 13.5;
+      out.note = run.prot ? "Protégé par le " + run.prot + "." : "Protégé par disjoncteur " + (out.S >= 4 ? 25 : out.S >= 2.5 ? 16 : 10) + " A courbe C (NF C 15-100)."; }
+    else if (run.t === "pt") { out.S = 0.75; out.ref = "Câble silicone de la sonde, puis 2 × 0,75 mm² (boîte de dérivation étanche)"; out.od = 6.5;
+      const R = 2 * run.L * 0.0175 / 0.75, err = R / 3.85; out.note = "Erreur due au câble : +" + fr(err, 2) + " °C (" + fr(R, 2) + " Ω de boucle sur une PT1000), " + (err < 0.5 ? "négligeable." : "à corriger dans le programme (OFFSET_CAPTEUR).") + " Ne pas passer à côté de câbles 230 V."; out.err = err; }
+    else { out.S = 0.25; out.ref = "LiYCY 3 × 0,25 mm² blindé (ou câble d'alarme 2 paires)"; out.od = 5;
+      out.note = run.t === "ds" ? (run.L > 20 ? "Plus de 20 m : mettre la résistance de tirage à 2,2 kΩ au lieu de 4,7 kΩ ; blindage relié au GND côté coffret seulement." : "Blindage relié au GND côté coffret seulement.") : "Blindage au GND côté coffret ; écarter de 10 cm des câbles 230 V."; }
+    out.pe = out.od <= 9 ? "M16" : out.od <= 12 ? "M20" : "M25";
+    out.m = Math.ceil(run.L * 1.1 + 0.5);
+    return out;
+  }
+  const fusible = (I) => FUS.find((f) => f >= I * 1.25) || 20;
+
+  // ---------- schéma de câblage (SVG) ----------
+  function schema(B) {
+    const W = 980, col = { L: 10, M: 400, R: 720 }, wB = 250, wM = 180, pinH = 15, head = 22;
+    const left = B.blocs.filter((b) => b.side === "L"), right = B.blocs.filter((b) => b.side === "R"), mcu = B.blocs.find((b) => b.side === "M");
+    const place = (arr) => { let y = 20; arr.forEach((b) => { b.y = y; b.h = head + b.pins.length * pinH + 6; y += b.h + 18; }); return y; };
+    const hL = place(left), hR = place(right);
+    const wires = B.fils.map((f) => { const [ba, pa] = f.a.split("."), [bb, pb] = f.b.split("."); return { f, A: B.blocs.find((x) => x.id === ba), pa, Bm: B.blocs.find((x) => x.id === bb), pb }; });
+    const pinY = (b, p) => b.y + head + b.pins.findIndex((x) => x[0] === p) * pinH + 10;
+    // broches de la carte : à gauche celles reliées aux blocs de gauche, à droite les autres, triées par hauteur
+    const mL = wires.filter((w) => w.A.side === "L").sort((a, b) => pinY(a.A, a.pa) - pinY(b.A, b.pa)), mR = wires.filter((w) => w.A.side === "R").sort((a, b) => pinY(a.A, a.pa) - pinY(b.A, b.pa));
+    const mPins = Math.max(mL.length, mR.length) + mcu.pins.length;
+    mcu.h = head + mPins * pinH + 10; mcu.y = Math.max(20, (Math.max(hL, hR) - mcu.h) / 2);
+    const H = Math.max(hL, hR, mcu.y + mcu.h + 20) + 30;
+    let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:860px;height:auto;background:#fff;border:1px solid #ddd;border-radius:8px;font-family:system-ui,sans-serif" role="img" aria-label="Schéma de câblage">`;
+    const tag = (x, y, net, anchor) => `<rect x="${anchor === "end" ? x - 44 : x}" y="${y - 8}" width="44" height="14" rx="3" fill="${COUL[net] || "#555"}"/><text x="${anchor === "end" ? x - 22 : x + 22}" y="${y + 3}" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="700">${esc(net)}</text>`;
+    const boite = (b, x, w) => { let t = `<rect x="${x}" y="${b.y}" width="${w}" height="${b.h}" rx="6" fill="#f8f9fa" stroke="#495057"/><text x="${x + 8}" y="${b.y + 15}" font-size="11.5" font-weight="700" fill="#212529">${esc(b.titre)}</text>`;
+      b.pins.forEach((p, i) => { const y = b.y + head + i * pinH + 10, droite = b.side === "L";
+        t += `<text x="${droite ? x + w - 8 : x + 8}" y="${y + 4}" font-size="10.5" text-anchor="${droite ? "end" : "start"}" fill="#343a40">${esc(p[0])}</text>`;
+        if (p[1]) t += droite ? tag(x - 4, y, p[1], "end") : tag(x + w + 4, y, p[1]); });
+      return t; };
+    left.forEach((b) => { s += boite(b, col.L + 48, wB - 48); });
+    right.forEach((b) => { s += boite(b, col.R, wB - 48); });
+    // carte
+    s += `<rect x="${col.M}" y="${mcu.y}" width="${wM}" height="${mcu.h}" rx="8" fill="#e7f5ff" stroke="#1864ab" stroke-width="1.5"/><text x="${col.M + wM / 2}" y="${mcu.y + 15}" font-size="12" font-weight="700" text-anchor="middle" fill="#1864ab">${esc(mcu.titre)}</text>`;
+    mcu.pins.forEach((p, i) => { const y = mcu.y + head + i * pinH + 10; s += `<text x="${col.M + 8}" y="${y + 4}" font-size="10.5" fill="#343a40">${esc(p[0])}</text>` + tag(col.M + wM - 48, y, p[1]); });
+    const base = mcu.y + head + mcu.pins.length * pinH;
+    const trace = (arr, gauche) => arr.forEach((w, k) => {
+      const y1 = pinY(w.A, w.pa), y2 = base + k * pinH + 10, c = COUL[w.f.t] || "#555";
+      const x1 = gauche ? col.L + wB : col.R, x2 = gauche ? col.M : col.M + wM, lane = gauche ? x1 + 20 + k * (110 / Math.max(1, arr.length)) : x1 - 20 - k * (110 / Math.max(1, arr.length));
+      s += `<path d="M${x1} ${y1} H${lane} V${y2} H${x2}" fill="none" stroke="${c}" stroke-width="2"/><circle cx="${x1}" cy="${y1}" r="2.6" fill="${c}"/><circle cx="${x2}" cy="${y2}" r="2.6" fill="${c}"/>`;
+      s += `<text x="${gauche ? x2 + 6 : x2 - 6}" y="${y2 + 4}" font-size="10.5" font-weight="700" text-anchor="${gauche ? "start" : "end"}" fill="${c}">${esc(w.pb)}</text>`;
+      if (w.f.lab) s += `<text x="${(lane + x2) / 2}" y="${y2 - 3}" font-size="9" text-anchor="middle" fill="#666">${esc(w.f.lab)}</text>`;
+    });
+    trace(mL, true); trace(mR, false);
+    return s + `<text x="10" y="${H - 10}" font-size="10" fill="#666">Étiquettes de couleur = alimentation commune (tous les +5 V ensemble, tous les GND ensemble…). Traits = liaisons de signal, broche par broche.</text></svg>`;
+  }
+  function chaine(rows) {
+    const W = 920, gap = 22, rh = 64, nMax = Math.max(...rows.map((r) => r.length)), bw = Math.min(150, (W - 20 - gap * (nMax - 1)) / nMax); let s = `<svg viewBox="0 0 ${W} ${rows.length * (rh + 16) + 10}" style="width:100%;height:auto;background:#fff;border:1px solid #ddd;border-radius:8px;font-family:system-ui,sans-serif" role="img" aria-label="Schéma d'alimentation">`;
+    rows.forEach((r, j) => { const y = 10 + j * (rh + 16); r.forEach((b, i) => { const x = 10 + i * (bw + gap), c = b.c || "#495057";
+      s += `<rect x="${x}" y="${y}" width="${bw}" height="${rh}" rx="6" fill="#fff" stroke="${c}" stroke-width="1.6"/>`;
+      String(b.t).split("\n").forEach((l, k) => { s += `<text x="${x + bw / 2}" y="${y + 18 + k * 14}" font-size="${k ? 10 : 11}" ${k ? "" : 'font-weight="700"'} text-anchor="middle" fill="${k ? "#555" : c}">${esc(l)}</text>`; });
+      if (i < r.length - 1) s += `<path d="M${x + bw + 2} ${y + rh / 2} h${gap - 6}" stroke="#495057" stroke-width="2" marker-end="url(#fl)"/>`; }); });
+    return s + `<defs><marker id="fl" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#495057"/></marker></defs></svg>`;
+  }
+  // ---------- implantation sur rail DIN ----------
+  function implantation(items, cof) {
+    const mod = 18, W = 40 + cof[0] / cof[1] * mod * 2.2, rows = cof[1], rh = 120; let x = 20, row = 0;
+    let s = `<svg viewBox="0 0 ${W} ${rows * rh + 30}" style="width:100%;max-width:${Math.min(920, W * 1.2)}px;height:auto;background:#fff;border:1px solid #ddd;border-radius:8px;font-family:system-ui,sans-serif" role="img" aria-label="Implantation dans le coffret">`;
+    for (let r = 0; r < rows; r++) s += `<rect x="12" y="${20 + r * rh + 48}" width="${W - 24}" height="10" fill="#ced4da"/>`;
+    const lim = cof[0] / cof[1];
+    let used = 0;
+    items.forEach((it, i) => { it.n = i + 1; if (used + it.din > lim && row < rows - 1) { row++; used = 0; x = 20; }
+      const w = it.din * mod * 2.2 - 4, y = 20 + row * rh + 8;
+      s += `<rect x="${x}" y="${y}" width="${w}" height="90" rx="4" fill="${it.c || "#f1f3f5"}" stroke="#495057"/>`;
+      s += `<circle cx="${x + w / 2}" cy="${y + 22}" r="11" fill="#fff" stroke="#495057"/><text x="${x + w / 2}" y="${y + 26}" font-size="11" font-weight="700" text-anchor="middle">${it.n}</text>`;
+      if (w > 70) { const mots = it.nom.split(" "), lignes = []; let l = ""; mots.forEach((m) => { if ((l + " " + m).length * 5.4 > w - 8 && l) { lignes.push(l); l = m; } else l = l ? l + " " + m : m; }); lignes.push(l); lignes.slice(0, 4).forEach((t, k) => { s += `<text x="${x + w / 2}" y="${y + 48 + k * 11}" font-size="9" text-anchor="middle" fill="#212529">${esc(t)}</text>`; }); }
+      x += w + 4; used += it.din; });
+    return s + `<text x="12" y="${rows * rh + 22}" font-size="10" fill="#666">Vue de face, porte ouverte · ${esc(cof[2])}</text></svg><ol style="font-size:13.5px;margin-top:6px;columns:2;column-gap:24px">${items.map((it) => `<li>${esc(it.nom)} <span class="muted">(${it.din} mod.)</span></li>`).join("")}</ol>`;
+  }
+  function faceInf(pes) {
+    const W = 420, n = pes.length; let s = `<svg viewBox="0 0 ${W} 90" style="width:100%;max-width:420px;height:auto;background:#fff;border:1px solid #ddd;border-radius:8px;font-family:system-ui,sans-serif" role="img" aria-label="Perçage de la face inférieure"><rect x="10" y="20" width="${W - 20}" height="50" rx="6" fill="#f8f9fa" stroke="#495057"/>`;
+    pes.forEach((p, i) => { const x = 10 + (W - 20) * (i + 1) / (n + 1), r = p.pe === "M16" ? 8 : p.pe === "M20" ? 10 : 12.5; s += `<circle cx="${x}" cy="45" r="${r}" fill="#fff" stroke="#495057"/><text x="${x}" y="49" font-size="8.5" text-anchor="middle">${p.pe}</text><text x="${x}" y="84" font-size="8.5" text-anchor="middle" fill="#555">${esc(p.court)}</text>`; });
+    return s + `<text x="12" y="13" font-size="10" fill="#666">Face inférieure (les câbles entrent par le bas : l'eau ne suit pas le câble)</text></svg>`;
+  }
+
+  // ---------- calcul complet d'un montage ----------
+  function calc(id, p0, sansPlace) {
+    const K = KITS[id]; const p = {}; K.params.forEach((d) => { p[d.id] = p0 && p0[d.id] != null && p0[d.id] !== "" ? (d.type === "num" ? Number(p0[d.id]) : p0[d.id]) : d.def; });
+    const B = K.build(p);
+    // alimentation
+    const ma5 = B.blocs.reduce((a, b) => a + (LIB[b.k] && LIB[b.k].ma5 || 0) * (b.q || 1), 0) + (B.ma5 || 0), w12 = B.w12 || 0;
+    const meuble = B.boitier === "meuble", bat = !!B.batterie, AL = meuble ? (B.autonome ? [[B.autonome[0], 999, 0, B.autonome[1]]] : ADAPT) : bat ? [[B.source || "Alimentation par la batterie " + B.batterie + " V (fusible 2 A)", 999, 0, 0]] : ALIMS;
+    const I12 = (w12 + ma5 / 1000 * 5 / 0.85) / 12, fus12 = fusible(I12);
+    const P = (w12 + ma5 / 1000 * 5 / 0.85) * 1.3, alim = B.alimForce || AL.find((a) => a[1] >= P) || AL[AL.length - 1];
+    // câbles extérieurs
+    const runs = B.runs.map((x) => x.ref ? Object.assign({ m: Math.ceil(x.L * 1.1 + 0.3), pe: "passe-câble", note: x.note || "" }, x) : cable(x));
+    if (meuble) {
+      const items = B.blocs.filter((b) => LIB[b.k] && LIB[b.k].w && !b.dehors).map((b) => ({ nom: b.titre || LIB[b.k].nom, w: LIB[b.k].w, h: LIB[b.k].h, c: b.k === "esp32" || b.k === "nano" ? "#e7f5ff" : "#f1f3f5" }));
+      items.push({ nom: B.autonome ? "Bornier d'alimentation (+5 V, 3,3 V, GND) Wago 221" : "Bornier d'alimentation (+12 V, +5 V, GND) Wago 221", w: 40, h: 20, c: "#ebfbee" });
+      const pl = plaque(items, B.plaqueL || 180);
+      const bom = [];
+      B.blocs.forEach((b) => { const L = LIB[b.k]; if (L) bom.push([b.titre || L.nom, b.q || 1, L.prix, L.ref, L.ou, "lib:" + b.k]); });
+      (B.extra || []).forEach((x) => bom.push(x));
+      if (B.autonome) bom.push([B.autonome[0], 1, B.autonome[1], B.autonome[2], B.autonome[3]]); else bom.push([alim[0], 1, alim[3], "Mean Well GST25E12-P1J ✓ (12 V 2,08 A, RS 117-6178) ou équivalent certifié", "RS, Farnell, Conrad"], ["Embase jack 5,5 × 2,1 mm + interrupteur à bascule + porte-fusible en ligne " + fr(fus12, 2) + " A", 1, 6, "embase jack châssis, interrupteur 6 A", "RS, Conrad"]);
+      bom.push(
+        ["Plaque de contreplaqué 5 mm + entretoises nylon M3 × 10 + vis", 1, 6, "kit entretoises M3", "Würth, Conrad"], ["Bornier Wago 221 (5 entrées) × 3", 3, 1.2, "Wago 221-415 ✓ (RS 883-7557, sachet de 10)", "Würth, RS"], ["Fils de câblage 0,5 mm², gaine thermo, serre-câbles, passe-câbles", 1, 10, "assortiment", "Würth"]);
+      const total = bom.reduce((a, x) => a + (typeof x[1] === "number" ? x[1] : parseFloat(x[1]) || 1) * x[2], 0);
+      return { K, p, B, alim, P, I12: (w12 + ma5 / 1000 * 5 / 0.85) / 12, fus12, ma5, runs, meuble, pl, bom, total, code: B.code, biblio: B.biblio };
+    }
+    // éléments sur rail
+    const rail = bat ? [{ nom: B.source ? "Porte-fusible sectionneur 10 × 38, fusible 2 A gG (alimentation de l'électronique depuis le panneau)" : "Porte-fusible sectionneur 10 × 38, fusible 2 A gG (alimentation du coffret depuis la batterie)", din: 1, c: "#fff4e6" }] : [{ nom: "Disjoncteur 1P+N 2 A courbe C (alimentation)", din: 1, c: "#e7f5ff" }, { nom: alim[0], din: alim[2], c: "#fff4e6" }, { nom: "Porte-fusible 5 × 20 sur rail, fusible " + fr(fus12, 2) + " A (12 V)", din: 1, c: "#fff4e6" }];
+    (B.railAvant || []).forEach((r) => rail.push(r));
+    B.blocs.forEach((b) => { const L = LIB[b.k]; if (L && L.din) for (let q = 0; q < (b.q || 1); q++) rail.push({ nom: b.titre || L.nom, din: L.din, c: b.k === "esp32" || b.k === "nano" ? "#e7f5ff" : "#f1f3f5" }); });
+    const grp = (r) => /isjoncteur|Mean Well|usible/.test(r.nom) ? 0 : /ontacteur|statique/.test(r.nom) ? 1 : /bornes/.test(r.nom) ? 3 : 2;
+    const nBornes = runs.reduce((a, r) => a + (r.t === "ac" ? 3 : r.t === "pt" || r.t === "dc" ? 2 : 3), 0) + 4;
+    rail.push({ nom: nBornes + " bornes à ressort sur rail (départs vers l'extérieur)", din: Math.ceil(nBornes * 5.2 / 18), c: "#ebfbee" });
+    rail.sort((a, b) => grp(a) - grp(b));
+    const modules = rail.reduce((a, r) => a + r.din, 0);
+    // « prévoir la place pour évoluer » : le coffret est choisi pour le niveau le plus complet
+    const haut = K.niveaux ? K.niveaux[K.niveaux.length - 1][0] : null, mMax = !sansPlace && p.place === "oui" && haut && haut !== p.niveau ? calc(id, Object.assign({}, p, { niveau: haut, place: "non" }), true).modules : modules;
+    const reserve = Math.ceil(Math.max(modules, mMax) * 1.25);
+    const cof = COFFRETS.find((c) => c[0] >= reserve) || COFFRETS[COFFRETS.length - 1];
+    const pes = (bat ? [] : [{ pe: "M20", court: "secteur", ref: "H07RN-F 3G1,5" }]).concat(runs.map((r) => ({ pe: r.pe, court: r.court || r.a })));
+    // nomenclature
+    const bom = [];
+    B.blocs.forEach((b) => { const L = LIB[b.k]; if (L) bom.push([b.titre || L.nom, b.q || 1, L.prix, L.ref, L.ou, "lib:" + b.k]); });
+    (B.extra || []).forEach((x) => bom.push(x));
+    if (bat) bom.push(["Porte-fusible sectionneur 10 × 38 sur rail + fusibles 2 A gG", 1, 9, "porte-fusible DIN 10 × 38", "Würth, Legallais, RS"]);
+    else bom.push([alim[0], 1, alim[3], B.alimForce ? alim[4] || "" : "Mean Well série HDR", "RS, Farnell, Conrad"], ["Disjoncteur 1P+N 2 A courbe C", 1, 12, "Hager MFN702 ou équivalent", "Würth, Legallais, Rexel"], ["Porte-fusible 5 × 20 sur rail + fusibles " + fr(fus12, 2) + " A temporisés", 1, 6, "porte-fusible DIN 5 × 20", "RS, Farnell"]);
+    bom.push([cof[2], 1, cof[3], "Legrand Plexo³, Hager Golf ou Schneider Mini Kaedra", "Würth, Legallais, Rexel"], ["Bornes à ressort sur rail (gris, bleu, vert-jaune) + butées", nBornes, 0.9, "Wago 2002 ou Phoenix PT 2,5", "Würth, RS"], ["Supports rail DIN pour cartes électroniques", B.blocs.filter((b) => LIB[b.k] && LIB[b.k].din && !/^(ssr|contacteur)$/.test(b.k)).length, 3, "support DIN pour circuit imprimé", "RS, Conrad"]);
+    const peN = {}; pes.forEach((x) => { peN[x.pe] = (peN[x.pe] || 0) + 1; }); Object.keys(peN).forEach((k) => bom.push(["Presse-étoupe " + k + " IP68 + contre-écrou", peN[k], k === "M16" ? 1.5 : 2, "presse-étoupe polyamide " + k, "Würth, RS"]));
+    const cab = {}; runs.forEach((r) => { cab[r.ref] = (cab[r.ref] || 0) + r.m; }); Object.keys(cab).forEach((k) => bom.push(["Câble " + k, cab[k] + " m", k.includes("3G") ? 1.6 : k.includes("LiYCY") ? 1.1 : 1, k.split(" (")[0], "Würth, Rexel, RS"]));
+    bom.push(["Fils de câblage interne 0,5 mm² (rouge, noir, couleurs), embouts de câblage, gaine thermo, serre-câbles, étiquettes", 1, 15, "coffret embouts Würth + pince à sertir", "Würth"]);
+    const total = bom.reduce((a, x) => a + (typeof x[1] === "number" ? x[1] : parseFloat(x[1]) || 1) * x[2], 0);
+    return { K, p, B, alim, P, I12, fus12, ma5, runs, rail, modules, cof, pes, bom, total, code: B.code, biblio: B.biblio };
+  }
+
+  // ---------- affichage ----------
+  function html(id, r) {
+    const K = r.K, B = r.B, p = r.p;
+    let h = `<div class="panel" id="kit"><h3 style="margin-top:0">Réalisation clé en main</h3><p class="muted">Règle le montage : schéma, câbles, coffret, nomenclature, montage et programme se recalculent.</p><div class="sform">`;
+    K.params.forEach((d) => { if (d.si && !d.si(p)) return; h += `<label style="font-size:12.5px">${esc(d.label)}${d.unit ? " (" + esc(d.unit) + ")" : ""}</label>` + (d.type === "sel" ? `<select data-kp="${d.id}" style="padding:8px">${d.options.map((o) => `<option value="${esc(o[0])}" ${String(p[d.id]) === String(o[0]) ? "selected" : ""}>${esc(o[1])}</option>`).join("")}</select>` : `<input data-kp="${d.id}" type="number" inputmode="decimal" value="${p[d.id]}" ${d.min != null ? `min="${d.min}" max="${d.max}"` : ""} step="${d.step || 1}">`); });
+    h += `</div></div>`;
+    // niveaux
+    h += `<h3>${K.niveaux.length === 1 ? "Ce que fait le montage" : K.niveaux.length === 2 ? "Les deux niveaux" : K.niveaux.length === 4 ? "Les quatre niveaux" : "Les trois niveaux"}</h3><div class="tw"><table><tr><th></th>${K.niveaux.map((n) => `<th>${esc(n[1])}${n[0] === p.niveau ? " ✓" : ""}</th>`).join("")}</tr>${K.compare.map((row) => `<tr><td>${esc(row[0])}</td>${row.slice(1).map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}<tr><td><b>Coût du matériel</b></td>${K.niveaux.map((n) => `<td><b>≈ ${fr(calc(id, Object.assign({}, p, { niveau: n[0] })).total, 0)} €</b></td>`).join("")}</tr></table></div><p class="muted">${esc(K.evolution)}</p>`;
+    // conception
+    h += `<h3>Comment c'est conçu</h3><ul>${B.conception.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    h += `<h3>Schéma d'alimentation</h3><div style="overflow:auto">${chaine(B.chaine(r)).replace('style="width:100%;', 'style="width:100%;min-width:700px;')}</div>`;
+    h += `<h3>Schéma de câblage</h3><p class="muted noprint">Sur téléphone : faire glisser le schéma de côté, ou le pincer pour zoomer.</p><div class="tw" style="overflow:auto">${schema(B)}</div>`;
+    h += `<details class="panel"><summary><b>Câblage broche par broche (tableau)</b></summary><div class="tw"><table><tr><th>De</th><th>Vers la carte</th><th>Signal</th></tr>${B.fils.map((f) => { const [a, pa] = f.a.split("."); const bl = B.blocs.find((x) => x.id === a); return `<tr><td>${esc(bl.titre)} · ${esc(pa)}</td><td>${esc(f.b.split(".")[1])}</td><td>${esc(f.t)}${f.lab ? " · " + esc(f.lab) : ""}</td></tr>`; }).join("")}${B.blocs.filter((b) => b.pins).flatMap((b) => b.pins.filter((q) => q[1]).map((q) => `<tr><td>${esc(b.titre)} · ${esc(q[0])}</td><td colspan="2">${esc(q[1])} (bornier d'alimentation commun)</td></tr>`)).join("")}</table></div></details>`;
+    // alimentation
+    h += `<h3>Bilan d'alimentation</h3><ul><li>Électronique : ${fr(r.ma5, 0)} mA sur le 5 V (≈ ${fr(r.ma5 / 1000 * 5 / 0.85, 1)} W côté 12 V).</li>${B.w12 ? `<li>Charges 12 V : ${fr(B.w12, 0)} W.</li>` : ""}${B.bilanAlim ? B.bilanAlim.map((x) => `<li>${esc(x)}</li>`).join("") : B.source ? `<li>Consommation propre du montage : <b>${fr(r.ma5 / 1000 * 5 / 0.85, 1)} W</b>, prise sur le panneau seulement quand il y a du soleil (pas de batterie).</li><li>${esc(B.source)}.</li>` : B.batterie ? `<li>Consommation propre du montage : <b>${fr(r.ma5 / 1000 * 5 / 0.85, 1)} W</b>, soit <b>${fr(r.ma5 / 1000 * 5 / 0.85 * 24 / B.batterie, 1)} Ah par jour</b> pris sur la batterie.</li><li>Alimentation directe depuis la batterie par un porte-fusible sectionneur (fusible 2 A gG au plus près de la borne +).</li>` : `<li>Besoin avec 30 % de marge : <b>${fr(r.P, 0)} W</b> → <b>${esc(r.alim[0])}</b>.</li><li>Fusible 12 V : <b>${fr(r.fus12, 2)} A temporisé</b> (courant normal ${fr(r.I12, 2)} A).</li>`}</ul>`;
+    // câbles
+    if (r.meuble) h += `<h3>Liaisons ${esc(B.lieu || "dans le meuble")}</h3><div class="tw"><table><tr><th>Liaison</th><th>Longueur</th><th>Câble</th><th>Remarque</th></tr>${B.autonome ? `<tr><td>Alimentation</td><td>—</td><td>${esc(B.autonome[0])}</td><td>Aucun secteur.</td></tr>` : `<tr><td>Prise → meuble</td><td>1,5 m (fourni)</td><td>bloc secteur certifié : aucun 230 V dans le meuble</td><td>Jack + interrupteur à l'arrière du socle.</td></tr>`}${r.runs.map((x) => `<tr><td>${esc(x.a)}</td><td>${fr(x.L)} m</td><td>${esc(x.ref)}</td><td>${esc(x.note)}</td></tr>`).join("")}</table></div><h3>Implantation ${esc(B.lieu || "dans le meuble")}</h3>${r.pl.svg}<ul>${(B.implant || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    else h += `<h3>Câbles extérieurs</h3><div class="tw"><table><tr><th>Liaison</th><th>Longueur</th><th>Câble</th><th>Presse-étoupe</th><th>Remarque</th></tr>${B.batterie ? "" : `<tr><td>Secteur → coffret</td><td>selon pose</td><td>H07RN-F 3G1,5 depuis un circuit protégé 10 ou 16 A (différentiel 30 mA)</td><td>M20</td><td>Le disjoncteur 2 A du coffret protège l'alimentation.</td></tr>`}${r.runs.map((x) => `<tr><td>${esc(x.a)}</td><td>${fr(x.L)} m (prévoir ${x.m} m)</td><td>${esc(x.ref)}</td><td>${x.pe}</td><td>${esc(x.note)}</td></tr>`).join("")}</table></div>`;
+    // coffret
+    if (!r.meuble) h += `<h3>Coffret et implantation</h3><p><b>${r.modules} modules</b> occupés, coffret choisi ${p.place === "oui" ? "pour accueillir le niveau le plus complet" : ""} avec 25 % de réserve → <b>${esc(r.cof[2])}</b>.</p>${implantation(r.rail, r.cof)}<p style="margin-top:8px">${faceInf(r.pes)}</p>
+      <ul><li>Écran derrière la porte transparente (lisible sans ouvrir) ; bouton et voyant sur le côté, au-dessus des presse-étoupes.</li><li>Rangée du haut : secteur et puissance ; en bas : électronique et bornes de départ. Le 230 V et le très basse tension ne se croisent pas (goulotte séparée ou 10 mm d'écart).</li><li>Coffret à l'abri du soleil direct et à plus de 1 m du ballon (vapeur, chaleur).</li></ul>`;
+    // nomenclature
+    h += `<h3>Nomenclature (niveau ${esc((K.niveaux.find((n) => n[0] === p.niveau) || [])[1] || "")})</h3><div class="tw"><table><tr><th>Article</th><th>Qté</th><th>≈ €</th><th>Référence</th><th>Où</th></tr>${r.bom.map((x) => `<tr><td>${esc(x[0])}</td><td>${esc(String(x[1]))}</td><td>${fr((typeof x[1] === "number" ? x[1] : parseFloat(x[1]) || 1) * x[2], 0)}</td><td>${esc(x[3])}</td><td>${esc(x[4])}</td></tr>`).join("")}</table></div><p class="budget">Total ≈ <b>${fr(r.total, 0)} €</b>${(B.horsTotal || (id === "e_chauffe_eau_solaire" ? "hors capteur solaire, ballon et plomberie" : "")) ? " (" + esc(B.horsTotal || "hors capteur solaire, ballon et plomberie") + ")" : ""}.</p>`;
+    // montage, essais
+    h += `<h3>Montage pas à pas</h3><ol>${B.montage.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
+    h += `<h3>Essais avant la mise en service</h3><div class="tw"><table><tr><th>Essai</th><th>Résultat attendu</th></tr>${B.essais.map((x) => `<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join("")}</table></div>`;
+    if (B.alertes && B.alertes.length) h += B.alertes.map((a) => `<div class="warn">${esc(a)}</div>`).join("");
+    return h;
+  }
+  function bind(root, id, store, rerender) {
+    root.querySelectorAll("[data-kp]").forEach((el) => el.onchange = () => { const all = store.get("ac_kits", {}), o = all[id] || {}; o[el.dataset.kp] = el.value; all[id] = o; store.set("ac_kits", all); rerender(); });
+  }
+  const KITS = {};
+  const CODE_BASE = String.raw`// Régulation de chauffe-eau solaire — NIVEAU BASE (Arduino Nano) — Atelier Créateur (Oodadou)
+// Sonde capteur PT1000 (tient 200 °C en stagnation) via MAX31865, sonde ballon DS18B20, pompe 12 V à vitesse variable
+// (ou circulateur 230 V par relais), écran OLED, bouton façade, LED de défaut, chien de garde, énergie mémorisée.
+#include <SPI.h>
+#include <Adafruit_MAX31865.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <Wire.h>
+#include <Adafruit_SSD1306.h>
+#include <EEPROM.h>
+#include <avr/wdt.h>
+
+// ---------- broches (voir le schéma de l'appli) ----------
+const int PIN_CS_PT1000 = 10;      // MAX31865 : CS D10, SDI D11, SDO D12, CLK D13
+const int PIN_DS18 = 2;            // sonde(s) ballon DS18B20 (4,7 kΩ vers 5 V)
+const int PIN_POMPE = 9;           // module MOSFET (pompe 12 V) ou relais (circulateur 230 V)
+const int PIN_BOUTON = 4;          // bouton façade vers GND (pull-up interne)
+const int PIN_LED = 5;             // LED défaut (330 Ω)
+// ---------- réglages (ceux que l'appli a calculés pour toi) ----------
+const bool POMPE_PWM = true;       // true : pompe 12 V à balais ou à entrée vitesse ; false : tout ou rien (relais, pompe brushless)
+const float DT_MARCHE = 7.0;       // démarrage si capteur > ballon + 7 °C
+const float DT_ARRET = 3.0;        // arrêt sous + 3 °C
+const unsigned long MARCHE_MINI = 120000UL;  // la pompe tourne au moins 2 min (évite les marche/arrêt)
+const float T_BALLON_MAX = 75.0;   // ballon assez chaud
+const float T_CAPTEUR_MAX = 130.0; // stagnation : pompe bloquée jusqu'à 110 °C (le glycol se dégrade au-delà de 150-170 °C)
+const float T_GEL = 3.0;           // antigel par circulation (circuit sans glycol seulement)
+const bool ANTIGEL_PAR_CIRCULATION = false;
+const bool REFROIDISSEMENT_NUIT = true;  // vacances : ballon trop chaud -> on le refroidit la nuit par le capteur froid
+const float DEBIT_LMIN = 2.0;      // débit estimé à pleine vitesse (L/min) pour compter l'énergie
+const float RREF = 4300.0, RNOM = 1000.0;
+const float OFFSET_CAPTEUR = 0.0;  // erreur due au câble de la sonde (calculée par l'appli selon la longueur)  // module MAX31865 version PT1000
+
+Adafruit_MAX31865 pt(PIN_CS_PT1000);
+OneWire ow(PIN_DS18);
+DallasTemperature ds(&ow);
+Adafruit_SSD1306 ecran(128, 64, &Wire, -1);
+
+bool marche = false, surchauffe = false, force = false;
+int vitesse = 0, page = 0;
+unsigned long tMarche = 0, tForce = 0, tSauve = 0, tBouton = 0, tArret = 0;
+float kwh = 0, kwhJour = 0;
+float tc = 0, tb = 0;
+String defaut = "";
+
+void pompe(int v) { vitesse = v; if (POMPE_PWM) analogWrite(PIN_POMPE, v); else digitalWrite(PIN_POMPE, v > 0 ? HIGH : LOW); }
+
+float lirePT1000() {
+  float t = pt.temperature(RNOM, RREF) - OFFSET_CAPTEUR;
+  uint8_t f = pt.readFault();
+  if (f) { pt.clearFault(); return -999; }   // fil coupé ou court-circuit
+  return t;
+}
+float lireDS(int i) { float t = ds.getTempCByIndex(i); return (t < -100 || t == 85.0) ? -999 : t; }  // -127 : absente ; 85 : valeur de démarrage
+
+void setup() {
+  pinMode(PIN_POMPE, OUTPUT); pompe(0);
+  pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_LED, OUTPUT);
+  Serial.begin(9600);
+  pt.begin(MAX31865_2WIRE);        // 2 fils : l'appli calcule l'erreur due à la longueur du câble
+  ds.begin(); ds.setResolution(11);
+  ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  EEPROM.get(0, kwh); if (isnan(kwh) || kwh < 0 || kwh > 100000) kwh = 0;
+  wdt_enable(WDTO_8S);             // si le programme se bloque, la carte redémarre (pompe à l'arrêt)
+}
+
+void bouton() {
+  bool appui = digitalRead(PIN_BOUTON) == LOW;
+  if (appui && !tBouton) tBouton = millis();
+  if (!appui && tBouton) {
+    unsigned long d = millis() - tBouton; tBouton = 0;
+    if (d > 3000) { force = !force; tForce = millis(); }   // appui long : marche forcée 5 min (test, purge)
+    else if (d > 50) page = (page + 1) % 3;                // appui court : page suivante
+  }
+  if (force && millis() - tForce > 300000UL) force = false;
+}
+
+void loop() {
+  wdt_reset();
+  bouton();
+  ds.requestTemperatures();
+  tc = lirePT1000(); tb = lireDS(0);
+  defaut = tc < -500 ? "SONDE CAPTEUR" : tb < -500 ? "SONDE BALLON" : "";
+  float dt = tc - tb;
+  int v = 0;
+  if (defaut.length()) { marche = false; }
+  else {
+    if (tc > T_CAPTEUR_MAX) surchauffe = true; else if (tc < T_CAPTEUR_MAX - 20) surchauffe = false;
+    if (!marche && dt > DT_MARCHE && tb < T_BALLON_MAX && !surchauffe) { marche = true; if (millis() - tArret > 28800000UL) kwhJour = 0; tMarche = millis(); }   // 8 h sans soleil = nouvelle journée
+    bool mini = millis() - tMarche < MARCHE_MINI;
+    if (marche && !mini && (dt < DT_ARRET || tb >= T_BALLON_MAX)) marche = false;
+    if (marche && surchauffe) marche = false;            // sécurité immédiate
+    if (marche) tArret = millis();
+    if (marche) v = POMPE_PWM ? constrain(map((long)dt, (long)DT_ARRET, 25L, 110L, 255L), 110L, 255L) : 255;
+    if (!marche && ANTIGEL_PAR_CIRCULATION && tc < T_GEL) v = 150;
+    if (!marche && REFROIDISSEMENT_NUIT && tb > T_BALLON_MAX - 3 && tc < tb - 15) v = 160;   // on vide la chaleur en trop
+    if (marche) { float e = DEBIT_LMIN * v / 255.0 / 60.0 * 5.0 * 4.186 * dt / 3600.0; kwh += e; kwhJour += e; }
+  }
+  if (force && !defaut.length() && !surchauffe) v = 255;
+  pompe(v);
+  digitalWrite(PIN_LED, defaut.length() || surchauffe ? (millis() / 400) % 2 : LOW);   // clignote en cas de défaut
+  if (millis() - tSauve > 3600000UL) { EEPROM.put(0, kwh); tSauve = millis(); }       // 1 écriture / h : l'EEPROM dure des décennies
+
+  ecran.clearDisplay(); ecran.setTextColor(SSD1306_WHITE); ecran.setTextSize(1); ecran.setCursor(0, 0);
+  if (page == 0) {
+    ecran.print("Capteur "); ecran.print(tc, 1); ecran.println(" C");
+    ecran.print("Ballon  "); ecran.print(tb, 1); ecran.println(" C");
+    ecran.print("Ecart   "); ecran.print(dt, 1); ecran.println(" C");
+    ecran.print("Pompe   "); ecran.print(vitesse * 100 / 255); ecran.println(force ? " % FORCE" : " %");
+  } else if (page == 1) {
+    ecran.print("Aujourd'hui "); ecran.print(kwhJour, 2); ecran.println(" kWh");
+    ecran.print("Total       "); ecran.print(kwh, 1); ecran.println(" kWh");
+  } else {
+    ecran.print("Marche > "); ecran.print(DT_MARCHE, 0); ecran.println(" C d'ecart");
+    ecran.print("Ballon max "); ecran.print(T_BALLON_MAX, 0); ecran.println(" C");
+  }
+  ecran.setCursor(0, 54);
+  if (defaut.length()) { ecran.print("DEFAUT "); ecran.print(defaut); }
+  else if (surchauffe) ecran.print("SURCHAUFFE CAPTEUR");
+  ecran.display();
+  Serial.print(tc); Serial.print(';'); Serial.print(tb); Serial.print(';'); Serial.println(vitesse);
+  delay(5000);
+}
+`;
+  const CODE_ESP = String.raw`// Régulation de chauffe-eau solaire — NIVEAU CONFORT / PRO (ESP32) — Atelier Créateur (Oodadou)
+// Confort : tout le niveau Base + page web (téléphone), réglages modifiables sans reprogrammer, courbe 24 h,
+//           débitmètre (énergie réelle), 2e sonde en haut du ballon, alertes sur le téléphone (appli ntfy).
+// Pro     : + appoint électrique piloté (heures creuses, consigne), cycle anti-légionelle intelligent,
+//           capteur de pression du circuit solaire (fuite, surpression), heure exacte par Internet.
+#include <WiFi.h>
+#include <WebServer.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include <SPI.h>
+#include <Adafruit_MAX31865.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <Wire.h>
+#include <Adafruit_SSD1306.h>
+#include <time.h>
+
+#define PRO 0                      // 0 = Confort, 1 = Pro (appoint, anti-légionelle, pression)
+
+const char* WIFI_NOM = "MaBox";            // ton Wi-Fi
+const char* WIFI_MDP = "motdepasse";
+const char* NTFY_SUJET = "cesi-maison-a1b2c3";   // sujet secret de l'appli ntfy (choisis-le long et unique)
+// ---------- broches (voir le schéma) ----------
+const int PIN_CS = 5;              // MAX31865 : CS 5, SCK 18, SDO(MISO) 19, SDI(MOSI) 23
+const int PIN_DS18 = 4;            // DS18B20 ballon bas + ballon haut (4,7 kΩ vers 3,3 V)
+const int PIN_POMPE = 25;          // module MOSFET (pompe 12 V) ou relais (circulateur 230 V)
+const int PIN_DEBIT = 33;          // débitmètre (sortie via pont 10 kΩ / 20 kΩ)
+const int PIN_BOUTON = 27, PIN_LED = 14;
+const int PIN_APPOINT = 26;        // Pro : relais statique DIN -> bobine du contacteur de la résistance
+const int PIN_PRESSION = 34;       // Pro : capteur 0,5–4,5 V via pont 10 kΩ / 20 kΩ
+const bool POMPE_PWM = true;
+const float P_APPOINT_KW = 2.0;    // Pro : puissance de la résistance d'appoint (kW)
+const float IMP_PAR_L = 396.0;     // débitmètre YF-B5 : F (Hz) = 6,6 × débit (L/min)
+const float CP = 3.8;              // kJ/(kg.K) du mélange eau + 40 % propylène glycol
+const float RREF = 4300.0, RNOM = 1000.0;
+const float OFFSET_CAPTEUR = 0.0;  // erreur due au câble de la sonde (calculée par l'appli selon la longueur)
+const int I_BAS = 0, I_HAUT = 1;   // ordre des sondes : vérifier sur la page web (pince une sonde dans la main)
+
+Adafruit_MAX31865 pt(PIN_CS);
+OneWire ow(PIN_DS18);
+DallasTemperature ds(&ow);
+Adafruit_SSD1306 ecran(128, 64, &Wire, -1);
+WebServer web(80);
+Preferences pref;
+
+// réglages modifiables depuis la page web (mémorisés)
+float dtMarche = 7, dtArret = 3, tBallonMax = 75, tCapteurMax = 130, consAppoint = 52, legio = 62;
+int hcDebut = 23 * 60 + 30, hcFin = 6 * 60 + 30, jourLegio = 0;   // heures creuses, dimanche = 0
+bool appointAuto = true;
+
+volatile unsigned long impulsions = 0;
+void IRAM_ATTR compte() { impulsions++; }
+
+float tc = 0, tbas = 0, thaut = 0, debitLmin = 0, pression = 0, kwh = 0, kwhJour = 0, kwhAppoint = 0;
+bool marche = false, surchauffe = false, appoint = false, enLegio = false;
+int vitesse = 0, jourCourant = -1;
+unsigned long tMarche = 0, t5s = 0, tSauve = 0, tHist = 0, dernier60 = 0, tAlerte[6] = {0};
+String defaut = "";
+// historique 24 h : 96 points (1 / 15 min)
+float hC[96], hB[96]; uint8_t hP[96]; int hN = 0;
+
+void ntfy(int k, const String& titre, const String& msg) {
+  if (WiFi.status() != WL_CONNECTED || (tAlerte[k] && millis() - tAlerte[k] < 3600000UL)) return;   // 1 alerte / h maxi par type
+  tAlerte[k] = millis();
+  HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str());
+  h.addHeader("Title", titre); h.addHeader("Tags", "sun_with_face");
+  h.POST(msg); h.end();
+}
+void pompe(int v) { vitesse = v; if (POMPE_PWM) analogWrite(PIN_POMPE, v); else digitalWrite(PIN_POMPE, v > 0 ? HIGH : LOW); }
+float lireDS(int i) { float t = ds.getTempCByIndex(i); return (t < -100 || t == 85.0) ? -999 : t; }
+int minutesDuJour(int& jour) { struct tm t; if (!getLocalTime(&t, 10)) { jour = -1; return -1; } jour = t.tm_wday; return t.tm_hour * 60 + t.tm_min; }
+bool dansHC(int m) { return m >= 0 && (hcDebut > hcFin ? (m >= hcDebut || m < hcFin) : (m >= hcDebut && m < hcFin)); }
+
+void charger() {
+  pref.begin("cesi", false);
+  dtMarche = pref.getFloat("dtm", dtMarche); dtArret = pref.getFloat("dta", dtArret); tBallonMax = pref.getFloat("tbm", tBallonMax);
+  consAppoint = pref.getFloat("app", consAppoint); legio = pref.getFloat("leg", legio); kwh = pref.getFloat("kwh", 0); kwhAppoint = pref.getFloat("kwa", 0);
+  hcDebut = pref.getInt("hcd", hcDebut); hcFin = pref.getInt("hcf", hcFin); jourLegio = pref.getInt("jl", jourLegio); appointAuto = pref.getInt("aa", 1);
+  dernier60 = pref.getULong("d60", 0);
+}
+void sauver() {
+  pref.putFloat("dtm", dtMarche); pref.putFloat("dta", dtArret); pref.putFloat("tbm", tBallonMax); pref.putFloat("app", consAppoint); pref.putFloat("leg", legio);
+  pref.putInt("hcd", hcDebut); pref.putInt("hcf", hcFin); pref.putInt("jl", jourLegio); pref.putInt("aa", appointAuto ? 1 : 0);
+}
+
+String hhmm(int m) { char b[6]; snprintf(b, 6, "%02d:%02d", m / 60, m % 60); return String(b); }
+int lireHHMM(const String& t) { int i = t.indexOf(':'); return i < 0 ? 0 : constrain(t.substring(0, i).toInt() * 60 + t.substring(i + 1).toInt(), 0, 1439); }
+String courbe() {   // petit graphique SVG des 24 dernières heures
+  String s = "<svg viewBox='0 0 400 150' style='width:100%;background:#fff;border:1px solid #ddd'>";
+  for (int k = 0; k < 2; k++) {
+    s += "<polyline fill='none' stroke='" + String(k ? "#1f6fb2" : "#d9480f") + "' stroke-width='2' points='";
+    for (int i = 0; i < hN; i++) { float v = k ? hB[i] : hC[i]; s += String(i * 400 / 95) + "," + String(150 - constrain((int)(v * 1.1), 0, 150)) + " "; }
+    s += "'/>";
+  }
+  for (int i = 0; i < hN; i++) if (hP[i]) s += "<rect x='" + String(i * 400 / 95) + "' y='146' width='4' height='4' fill='#2b8a3e'/>";
+  return s + "</svg><small>rouge : capteur · bleu : ballon · vert : pompe en marche (24 h)</small>";
+}
+void pagePrincipale() {
+  String s = "<!doctype html><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=30><title>Chauffe-eau solaire</title><body style='font-family:sans-serif;max-width:480px;margin:auto;padding:10px'>";
+  s += "<h2>Chauffe-eau solaire</h2>";
+  if (defaut.length()) s += "<p style='color:#c00'><b>DÉFAUT : " + defaut + "</b></p>";
+  s += "<table style='width:100%;font-size:18px'><tr><td>Capteur</td><td><b>" + String(tc, 1) + " °C</b></td></tr><tr><td>Ballon haut</td><td><b>" + String(thaut, 1) + " °C</b></td></tr><tr><td>Ballon bas</td><td><b>" + String(tbas, 1) + " °C</b></td></tr>";
+  s += "<tr><td>Pompe</td><td>" + String(vitesse * 100 / 255) + " % · " + String(debitLmin, 1) + " L/min</td></tr><tr><td>Solaire aujourd'hui</td><td>" + String(kwhJour, 2) + " kWh</td></tr><tr><td>Solaire total</td><td>" + String(kwh, 1) + " kWh</td></tr>";
+#if PRO
+  s += "<tr><td>Pression</td><td>" + String(pression, 1) + " bar</td></tr><tr><td>Appoint</td><td>" + String(appoint ? (enLegio ? "MARCHE (anti-légionelle)" : "MARCHE") : "arrêt") + " · " + String(kwhAppoint, 1) + " kWh</td></tr>";
+#endif
+  s += "</table>" + courbe();
+  s += "<h3>Réglages</h3><form action='/regler' method='post'>Marche si écart &gt; <input name=dtm size=3 value=" + String(dtMarche, 0) + "> °C, arrêt sous <input name=dta size=3 value=" + String(dtArret, 0) + "> °C<br>Ballon maxi <input name=tbm size=3 value=" + String(tBallonMax, 0) + "> °C<br>";
+#if PRO
+  s += "Appoint : consigne haut de ballon <input name=app size=3 value=" + String(consAppoint, 0) + "> °C, heures creuses de <input type=time name=hcd value=" + hhmm(hcDebut) + "> à <input type=time name=hcf value=" + hhmm(hcFin) + "><br>Anti-légionelle <input name=leg size=3 value=" + String(legio, 0) + "> °C, jour (0 = dimanche) <input name=jl size=2 value=" + String(jourLegio) + ">, appoint auto (1/0) <input name=aa size=2 value=" + String(appointAuto ? 1 : 0) + "><br>";
+#endif
+  s += "<button>Enregistrer</button></form><p><a href=/json>Données (JSON)</a></p></body>";
+  web.send(200, "text/html; charset=utf-8", s);
+}
+void regler() {
+  auto f = [](const char* n, float& v, float mn, float mx) { if (web.hasArg(n)) v = constrain(web.arg(n).toFloat(), mn, mx); };
+  f("dtm", dtMarche, 3, 20); f("dta", dtArret, 1, dtMarche - 1); f("tbm", tBallonMax, 40, 90); f("app", consAppoint, 40, 65); f("leg", legio, 60, 70);
+  if (web.hasArg("hcd")) hcDebut = lireHHMM(web.arg("hcd"));
+  if (web.hasArg("hcf")) hcFin = lireHHMM(web.arg("hcf"));
+  if (web.hasArg("jl")) jourLegio = constrain(web.arg("jl").toInt(), 0, 6);
+  if (web.hasArg("aa")) appointAuto = web.arg("aa").toInt() == 1;
+  sauver(); web.sendHeader("Location", "/"); web.send(303);
+}
+
+void setup() {
+  pinMode(PIN_POMPE, OUTPUT); pompe(0);
+  pinMode(PIN_APPOINT, OUTPUT); digitalWrite(PIN_APPOINT, LOW);
+  pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_LED, OUTPUT);
+  pinMode(PIN_DEBIT, INPUT); attachInterrupt(digitalPinToInterrupt(PIN_DEBIT), compte, FALLING);
+  Serial.begin(115200);
+  SPI.begin(18, 19, 23, PIN_CS); pt.begin(MAX31865_2WIRE);
+  ds.begin(); ds.setResolution(11);
+  ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  charger();
+  WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(WIFI_NOM, WIFI_MDP);
+  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) { WiFi.mode(WIFI_AP); WiFi.softAP("ChauffeEau-Solaire", "soleil2024"); }   // sans box : réseau propre (192.168.4.1)
+  configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org");
+  web.on("/", pagePrincipale); web.on("/regler", HTTP_POST, regler);
+  web.on("/json", []() { web.send(200, "application/json", "{\"capteur\":" + String(tc, 1) + ",\"bas\":" + String(tbas, 1) + ",\"haut\":" + String(thaut, 1) + ",\"pompe\":" + String(vitesse) + ",\"debit\":" + String(debitLmin, 2) + ",\"kwh_jour\":" + String(kwhJour, 3) + ",\"pression\":" + String(pression, 2) + ",\"appoint\":" + String(appoint ? 1 : 0) + "}"); });
+  web.begin();
+}
+
+void regulation() {
+  ds.requestTemperatures();
+  float t = pt.temperature(RNOM, RREF) - OFFSET_CAPTEUR; if (pt.readFault()) { pt.clearFault(); t = -999; }
+  tc = t; tbas = lireDS(I_BAS); thaut = lireDS(I_HAUT); if (thaut < -500) thaut = tbas;
+  unsigned long n = impulsions; impulsions = 0; debitLmin = n / IMP_PAR_L * 12.0;    // impulsions sur 5 s -> L/min
+  defaut = tc < -500 ? "sonde capteur" : tbas < -500 ? "sonde ballon" : "";
+  float dt = tc - tbas; int v = 0;
+  if (defaut.length()) { marche = false; ntfy(0, "Chauffe-eau solaire : defaut", "Sonde en panne : " + defaut + ". Pompe arretee."); }
+  else {
+    if (tc > tCapteurMax) { if (!surchauffe) ntfy(1, "Capteur solaire en surchauffe", "Capteur a " + String(tc, 0) + " C : pompe bloquee jusqu'au refroidissement."); surchauffe = true; }
+    else if (tc < tCapteurMax - 20) surchauffe = false;
+    if (!marche && dt > dtMarche && tbas < tBallonMax && !surchauffe) { marche = true; tMarche = millis(); }
+    if (marche && millis() - tMarche > 120000UL && (dt < dtArret || tbas >= tBallonMax)) marche = false;
+    if (surchauffe) marche = false;
+    if (marche) v = POMPE_PWM ? constrain(map((long)dt, (long)dtArret, 25L, 110L, 255L), 110L, 255L) : 255;
+    if (!marche && thaut > tBallonMax - 3 && tc < tbas - 15) v = 160;              // vacances : refroidissement de nuit
+    if (marche && debitLmin < 0.2 && millis() - tMarche > 60000UL) ntfy(2, "Pompe solaire sans debit", "La pompe tourne mais rien ne circule : air dans le circuit, vanne fermee ou pompe bloquee.");
+    if (v > 0 && debitLmin > 0) { float e = debitLmin / 60.0 * 5.0 * CP * dt / 3600.0; if (e > 0) { kwh += e; kwhJour += e; } }
+    if (thaut > 80) ntfy(3, "Ballon tres chaud", "Haut du ballon a " + String(thaut, 0) + " C : attention aux brulures au robinet (mitigeur thermostatique conseille).");
+  }
+  pompe(v);
+  int jour; int m = minutesDuJour(jour);
+  if (jour >= 0 && jour != jourCourant) { if (jourCourant >= 0) kwhJour = 0; jourCourant = jour; }   // minuit : nouveau compteur du jour
+#if PRO
+  time_t maintenant = time(nullptr);
+  if (thaut >= 60 && maintenant > 1700000000) dernier60 = maintenant;               // le soleil a déjà fait le travail
+  bool legioDue = maintenant > 1700000000 && (maintenant - (time_t)dernier60) > 7L * 86400L && jour == jourLegio;
+  bool veut = false; enLegio = false;
+  if (appointAuto && !defaut.length() && dansHC(m)) {
+    if (legioDue && thaut < legio) { veut = true; enLegio = true; }
+    else if (thaut < consAppoint - (appoint ? 0 : 5)) veut = true;                    // hystérésis 5 °C
+  }
+  pression = (analogRead(PIN_PRESSION) * 3.3 / 4095.0 * 1.5 - 0.5) / 4.0 * 6.0;    // 0,5–4,5 V = 0–6 bar
+  if (pression < 0.8 || pression > 5.5) { ntfy(4, "Pression du circuit solaire", "Pression " + String(pression, 1) + " bar : fuite ou vase d'expansion a verifier."); }
+  appoint = veut; digitalWrite(PIN_APPOINT, appoint ? HIGH : LOW);
+  if (appoint) kwhAppoint += P_APPOINT_KW * 5.0 / 3600.0;                                   // puissance de la résistance (kW) × 5 s
+#endif
+  digitalWrite(PIN_LED, defaut.length() || surchauffe ? (millis() / 400) % 2 : LOW);
+}
+
+void loop() {
+  web.handleClient();
+  if (millis() - t5s >= 5000) { t5s = millis(); regulation();
+    ecran.clearDisplay(); ecran.setTextColor(SSD1306_WHITE); ecran.setTextSize(1); ecran.setCursor(0, 0);
+    ecran.print("Capteur "); ecran.print(tc, 1); ecran.println(" C");
+    ecran.print("Ballon  "); ecran.print(tbas, 1); ecran.print(" / "); ecran.print(thaut, 0); ecran.println(" C");
+    ecran.print("Pompe   "); ecran.print(vitesse * 100 / 255); ecran.print(" % "); ecran.print(debitLmin, 1); ecran.println(" L/m");
+    ecran.print("Jour    "); ecran.print(kwhJour, 2); ecran.println(" kWh");
+    ecran.setCursor(0, 54); if (defaut.length()) { ecran.print("DEFAUT "); ecran.print(defaut); } else if (WiFi.status() == WL_CONNECTED) { ecran.print(WiFi.localIP()); } else ecran.print("Wi-Fi : 192.168.4.1");
+    ecran.display();
+  }
+  if (millis() - tHist >= 900000UL || !tHist) { tHist = millis(); if (hN == 96) { for (int i = 1; i < 96; i++) { hC[i - 1] = hC[i]; hB[i - 1] = hB[i]; hP[i - 1] = hP[i]; } hN = 95; } hC[hN] = tc; hB[hN] = tbas; hP[hN] = vitesse > 0; hN++; }
+  if (millis() - tSauve > 3600000UL) { tSauve = millis(); pref.putFloat("kwh", kwh); pref.putFloat("kwa", kwhAppoint); pref.putULong("d60", dernier60); }
+}
+`;
+  // =====================================================================================================
+  // Régulation de chauffe-eau solaire
+  KITS.e_chauffe_eau_solaire = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Arduino Nano, autonome"], ["confort", "Confort — ESP32, Wi-Fi, débitmètre"], ["pro", "Pro — + appoint électrique, anti-légionelle, pression"]] },
+      { id: "pompe", label: "Pompe", type: "sel", def: "12pwm", options: [["12pwm", "12 V à vitesse variable (à balais ou entrée vitesse)"], ["12tor", "12 V tout ou rien (pompe brushless)"], ["230", "Circulateur 230 V"]] },
+      { id: "wpompe", label: "Puissance de la pompe", unit: "W", type: "num", def: 20, min: 5, max: 120 },
+      { id: "capteurM", label: "Câble coffret → capteur solaire", unit: "m", type: "num", def: 12, min: 1, max: 60 },
+      { id: "ballonM", label: "Câble coffret → ballon", unit: "m", type: "num", def: 2, min: 0.5, max: 30, step: 0.5 },
+      { id: "pompeM", label: "Câble coffret → pompe", unit: "m", type: "num", def: 2, min: 0.5, max: 30, step: 0.5 },
+      { id: "tmax", label: "Température maxi du ballon", unit: "°C", type: "num", def: 75, min: 50, max: 90 },
+      { id: "glycol", label: "Circuit rempli d'antigel (glycol)", type: "sel", def: "oui", options: [["oui", "Oui (conseillé)"], ["non", "Non : antigel par circulation"]] },
+      { id: "kw", label: "Résistance d'appoint", unit: "kW", type: "num", def: 2, min: 0.5, max: 3.6, step: 0.1, si: (p) => p.niveau === "pro" },
+      { id: "place", label: "Coffret : prévoir la place pour évoluer", type: "sel", def: "oui", options: [["oui", "Oui : taille du niveau Pro"], ["non", "Non : juste ce niveau"]] },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"], ["pro", "Pro"]],
+    compare: [
+      ["Carte", "Arduino Nano", "ESP32 (Wi-Fi)", "ESP32 (Wi-Fi)"],
+      ["Sondes", "PT1000 capteur + DS18B20 bas de ballon", "+ DS18B20 haut de ballon", "+ capteur de pression"],
+      ["Pompe", "vitesse selon l'écart, marche mini 2 min", "+ débitmètre : alarme « pompe sans débit »", "idem"],
+      ["Énergie solaire", "estimée (débit supposé)", "mesurée (débit réel × écart)", "mesurée + énergie d'appoint"],
+      ["Réglages", "dans le programme", "page web, mémorisés", "page web, mémorisés"],
+      ["Alertes", "écran + voyant", "+ téléphone (ntfy)", "+ fuite / surpression"],
+      ["Appoint électrique", "—", "—", "heures creuses + anti-légionelle intelligent"],
+      ["Sécurités", "surchauffe, sonde HS, ballon maxi, chien de garde", "idem + Wi-Fi de secours", "idem + pression"],
+    ],
+    evolution: "On évolue sans tout refaire : même coffret (prévu avec la place), mêmes sondes, mêmes câbles. Base → Confort : remplacer le Nano par l'ESP32 sur son support, ajouter la sonde haute et le débitmètre. Confort → Pro : ajouter capteur de pression, relais statique, contacteur et disjoncteur 16 A, puis passer PRO à 1 dans le programme.",
+    build(p) {
+      const esp = p.niveau !== "base", pro = p.niveau === "pro", p230 = p.pompe === "230", V = esp ? "3V3" : "+5V";
+      const pin = (nano, gpio) => esp ? "GPIO " + gpio : nano;
+      const blocs = [], fils = [], runs = [], extra = [], railAvant = []; let extraDisj = false;
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "max", k: "max31865", side: "L", titre: "MAX31865 (PT1000)", pins: [["VIN", V], ["GND", "GND"], ["CLK", null], ["SDO", null], ["SDI", null], ["CS", null], ["RTD+ / F+ ← sonde", "PT"], ["RTD− / F− ← sonde", "PT"]] });
+      fils.push({ a: "max.CLK", b: "mcu." + pin("D13", 18), t: "SPI" }, { a: "max.SDO", b: "mcu." + pin("D12", 19), t: "SPI" }, { a: "max.SDI", b: "mcu." + pin("D11", 23), t: "SPI" }, { a: "max.CS", b: "mcu." + pin("D10", 5), t: "SPI" });
+      blocs.push({ id: "ds", k: "ds18", q: esp ? 2 : 1, side: "L", titre: esp ? "DS18B20 ballon bas + haut" : "DS18B20 bas de ballon", pins: [["rouge", V], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers " + V + ")", null]] });
+      fils.push({ a: "ds.jaune DATA (4,7 kΩ vers " + V + ")", b: "mcu." + pin("D2", 4), t: "DATA", lab: "1-Wire" });
+      if (esp) { blocs.push({ id: "deb", k: "debit", side: "L", titre: "Débitmètre YF-B5", pins: [["rouge", "+5V"], ["noir", "GND"], ["jaune → pont 10 k / 20 k", null]] }); fils.push({ a: "deb.jaune → pont 10 k / 20 k", b: "mcu.GPIO 33", t: "DATA", lab: "impulsions" }); }
+      if (pro) { blocs.push({ id: "pre", k: "pression", side: "L", titre: "Capteur de pression 0–6 bar", pins: [["+ (rouge)", "+5V"], ["− (noir)", "GND"], ["signal → pont 10 k / 20 k", null]] }); fils.push({ a: "pre.signal → pont 10 k / 20 k", b: "mcu.GPIO 34", t: "AN", lab: "0–3 V" }); }
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton façade", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu." + pin("D4", 27), t: "ON", lab: "pull-up interne" });
+      if (p230) { blocs.push({ id: "out", k: "ssr", side: "R", titre: "Relais statique pompe", pins: [["entrée +", null], ["entrée −", "GND"], ["sortie 1 ← L (disj. 2 A)", "L"], ["sortie 2 → L circulateur", null]] }); fils.push({ a: "out.entrée +", b: "mcu." + pin("D9", 25), t: "ON", lab: "marche / arrêt" }); }
+      else { blocs.push({ id: "out", k: "mosfet", side: "R", titre: "Module MOSFET pompe", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+ / VIN", "+12V"], ["OUT+ → pompe (+)", null], ["OUT− → pompe (−)", null], ["diode 1N5822 sur la pompe", null]] }); fils.push({ a: "out.SIG", b: "mcu." + pin("D9", 25), t: "PWM", lab: p.pompe === "12pwm" ? "vitesse" : "marche / arrêt" }); }
+      blocs.push({ id: "oled", k: "oled", side: "R", titre: "Écran OLED I2C", pins: [["VCC", V], ["GND", "GND"], ["SDA", null], ["SCL", null]] });
+      fils.push({ a: "oled.SDA", b: "mcu." + pin("A4", 21), t: "I2C" }, { a: "oled.SCL", b: "mcu." + pin("A5", 22), t: "I2C" });
+      blocs.push({ id: "led", k: "led", side: "R", titre: "Voyant défaut", pins: [["anode (330 Ω en série)", null], ["cathode", "GND"]] }); fils.push({ a: "led.anode (330 Ω en série)", b: "mcu." + pin("D5", 14), t: "ON" });
+      if (pro) { blocs.push({ id: "app", k: "ssr", side: "R", titre: "Relais statique appoint", pins: [["entrée +", null], ["entrée −", "GND"], ["sortie 1 ← L (disj. 2 A)", "L"], ["sortie 2 → bobine A1 contacteur", null]] }); fils.push({ a: "app.entrée +", b: "mcu.GPIO 26", t: "ON", lab: "appoint" });
+        railAvant.push({ nom: "Disjoncteur 1P+N 16 A courbe C (appoint)", din: 1, c: "#ffe3e3" }); extraDisj = true; }
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      blocs.push({ id: "pt", k: "pt1000" });
+      if (p230) blocs.push({ id: "po", k: "circ230" }); else blocs.push({ id: "po", k: "pompe12" });
+      if (pro) blocs.push({ id: "ct", k: "contacteur", titre: "Contacteur 25 A 2 NO bobine 230 V (appoint)" });
+      if (extraDisj) extra.push(["Disjoncteur 1P+N 16 A courbe C (appoint)", 1, 14, "Hager MFN716 ou équivalent", "Würth, Legallais, Rexel"]);
+      runs.push({ a: "Sonde PT1000 du capteur (toit)", court: "PT1000", t: "pt", L: p.capteurM });
+      runs.push({ a: esp ? "Sondes du ballon (bas + haut)" : "Sonde du ballon", court: "ballon", t: "ds", L: p.ballonM });
+      if (p230) runs.push({ a: "Circulateur 230 V", court: "pompe", t: "ac", L: p.pompeM, I: p.wpompe / 230, prot: "disjoncteur 2 A du coffret (via le relais statique)" });
+      else runs.push({ a: "Pompe 12 V", court: "pompe", t: "dc", L: p.pompeM, I: p.wpompe / 12, U: 12, ext: true });
+      if (esp) runs.push({ a: "Débitmètre (retour capteur)", court: "débit", t: "sig", L: p.pompeM });
+      if (pro) { runs.push({ a: "Capteur de pression", court: "pression", t: "sig", L: p.pompeM }); runs.push({ a: "Résistance d'appoint (circuit dédié 16 A)", court: "appoint", t: "ac", L: p.ballonM, I: p.kw * 1000 / 230, prot: "disjoncteur 16 A courbe C du coffret, sur un circuit dédié du tableau" }); }
+      extra.push(["Résistances 4,7 kΩ, 330 Ω" + (esp ? ", 10 kΩ et 20 kΩ (ponts)" : "") + ", diode 1N5822", 1, 1, "assortiment 1/4 W", "RS, Conrad"]);
+      extra.push(["Doigts de gant laiton ½\" (Ø intérieur 6–8 mm) pour les sondes", esp ? 3 : 2, 6, "doigt de gant 100 mm", "négoces chauffage"]);
+      extra.push(["Boîtes de dérivation étanches IP65 (jonction des câbles de sondes)", 2, 4, "boîte Plexo 80 × 80", "Würth, Legallais"]);
+      extra.push(["Pâte thermique + isolant haute température (EPDM 150 °C) autour du doigt de gant du capteur", 1, 12, "manchon EPDM solaire", "négoces chauffage"]);
+      const off = Math.round(2 * p.capteurM * 0.0175 / 0.75 / 3.85 * 10) / 10;
+      let code = esp ? CODE_ESP.replace("#define PRO 0 ", "#define PRO " + (pro ? 1 : 0) + " ") : CODE_BASE;
+      code = code.replace("const bool POMPE_PWM = true;", "const bool POMPE_PWM = " + (p.pompe === "12pwm") + ";").replace("const float OFFSET_CAPTEUR = 0.0;", "const float OFFSET_CAPTEUR = " + off.toFixed(1) + ";");
+      code = esp ? code.replace("float dtMarche = 7, dtArret = 3, tBallonMax = 75,", "float dtMarche = 7, dtArret = 3, tBallonMax = " + p.tmax + ",").replace("const float P_APPOINT_KW = 2.0;", "const float P_APPOINT_KW = " + Number(p.kw).toFixed(1) + ";")
+        : code.replace("const float T_BALLON_MAX = 75.0;", "const float T_BALLON_MAX = " + Number(p.tmax).toFixed(1) + ";").replace("const bool ANTIGEL_PAR_CIRCULATION = false;", "const bool ANTIGEL_PAR_CIRCULATION = " + (p.glycol === "non") + ";");
+      const conception = [
+        "Sonde du capteur en PT1000 (et non DS18B20) : en été, un capteur à l'arrêt (stagnation) monte à 150–200 °C ; une DS18B20 est limitée à 125 °C et casse, une PT1000 à câble silicone tient 200 °C. Elle est lue par un MAX31865, le circuit des régulateurs solaires du commerce.",
+        "Démarrage à +7 °C d'écart, arrêt à +3 °C, marche mini 2 min : la pompe ne fait pas du marche/arrêt quand un nuage passe" + (p.pompe === "12pwm" ? ", et sa vitesse suit l'écart (lente au lever du soleil, pleine vitesse en plein midi)." : "."),
+        "Surchauffe : au-delà de 130 °C au capteur la pompe est bloquée jusqu'à 110 °C (on n'envoie pas de vapeur dans le ballon ; le glycol se dégrade au-delà de 150–170 °C).",
+        "Vacances : si le ballon dépasse la consigne et que le capteur est froid (nuit), la pompe tourne pour évacuer la chaleur en trop par le capteur.",
+        "Sonde absente ou fil coupé (MAX31865 et DS18B20 le détectent) : pompe arrêtée, voyant clignotant" + (esp ? ", alerte sur le téléphone." : "."),
+        "Chien de garde : si le programme se bloque, la carte redémarre d'elle-même (pompe à l'arrêt au redémarrage).",
+        "Électronique alimentée en 12 V par une alimentation sur rail DIN, puis 5 V par un convertisseur : la pompe et la carte ne se perturbent pas ; un fusible protège le 12 V, un disjoncteur 2 A le secteur.",
+      ];
+      if (esp) conception.push("Débitmètre : l'énergie est mesurée (débit réel × écart de température × chaleur massique du glycol, 3,8 kJ/kg.K) ; s'il n'y a pas de débit alors que la pompe tourne (air, vanne fermée), alerte.", "Réglages modifiables sur la page web du téléphone, gardés en mémoire même après une coupure ; courbe des 24 dernières heures ; sans box, l'ESP32 crée son propre Wi-Fi (192.168.4.1).");
+      if (pro) conception.push("Appoint électrique seulement en heures creuses et seulement si le haut du ballon est sous la consigne : le solaire passe toujours en premier.", "Anti-légionelle intelligent : un cycle à 62 °C est lancé une fois par semaine seulement si le ballon n'a pas déjà dépassé 60 °C grâce au soleil dans les 7 derniers jours (en été, il ne coûte rien).", "La résistance est commandée par un contacteur modulaire (pas par un relais de carte) : coupure franche de 2 kW et plus, durée de vie de centaines de milliers de manœuvres.", "Pression du circuit solaire surveillée : sous 0,8 bar (fuite, vase d'expansion) ou au-dessus de 5,5 bar (soupape à 6 bar), alerte.");
+      const montage = [
+        "Percer la face inférieure du coffret selon le plan (foret étagé), monter les presse-étoupes.",
+        "Fixer le rail, clipser les éléments dans l'ordre de l'implantation : secteur en haut, électronique et bornes de départ en bas.",
+        "Câbler le secteur : phase (marron) et neutre (bleu) au disjoncteur 2 A puis à l'alimentation ; terre (vert-jaune) à la borne de terre et au rail. Embouts sertis sur tous les fils souples.",
+        "Sans rien d'autre de branché, mettre sous tension et régler le convertisseur à 5,1 V au multimètre. Couper.",
+        "Câbler les alimentations communes : +12 V et GND vers le module de pompe, +5 V et GND vers la carte" + (esp ? " (broche VIN) ; 3,3 V de l'ESP32 vers MAX31865, sondes DS18B20 et écran." : ", le MAX31865, les sondes et l'écran."),
+        "Câbler les signaux broche par broche (schéma et tableau). Fils courts, torsadés par paire signal / GND pour les liaisons SPI et I2C.",
+        "Souder la résistance de 4,7 kΩ entre DATA et " + V + " sur le bornier des sondes" + (esp ? ", et les ponts 10 kΩ / 20 kΩ des entrées débitmètre et pression." : "."),
+        p.pompe === "230" ? "Relais statique : entrée sur la carte, sortie en série dans la phase du circulateur ; neutre et terre directement du bornier." : "Pompe 12 V : diode 1N5822 aux bornes de la pompe (cathode côté +) ; elle protège le MOSFET des surtensions du moteur.",
+        "Sonde PT1000 dans un doigt de gant à la sortie haute du capteur (point le plus chaud), pâte thermique, isolant EPDM haute température ; câble silicone jusqu'à la boîte de dérivation, puis câble 2 × 0,75 mm².",
+        "Sonde DS18B20 dans un doigt de gant au tiers bas du ballon" + (esp ? ", la seconde au tiers haut ; débitmètre sur le retour froid vers le capteur (sens de la flèche)." : "."),
+        pro ? "Appoint : circuit dédié 16 A depuis le tableau (différentiel 30 mA), disjoncteur 16 A et contacteur dans le coffret, câble 3G2,5 vers la résistance. Bobine du contacteur (A1) via le relais statique, A2 au neutre." : "Repérer chaque câble aux deux bouts (étiquettes) et noter les couleurs sur la porte.",
+        "Téléverser le programme (les réglages calculés ici y sont déjà), puis faire les essais du tableau ci-dessous avant de remplir le circuit.",
+      ];
+      const essais = [
+        ["Tension de l'alimentation à vide", "12,0 V ± 0,3 V"], ["Sortie du convertisseur, avant de brancher la carte", "5,05 à 5,15 V"],
+        ["Continuité de la terre (borne PE ↔ rail ↔ coffret)", "< 0,5 Ω"], ["Résistance de la sonde PT1000 débranchée, à 20 °C", "≈ 1 078 Ω (1 000 Ω à 0 °C, +3,85 Ω/°C)"],
+        ["Températures affichées comparées à un thermomètre", "± 1 °C"], ["Appui long sur le bouton (3 s)", "pompe à 100 % pendant 5 min (purge, test)"],
+        ["Sonde capteur chauffée dans la main ou un verre d'eau chaude", "la pompe démarre au-delà de 7 °C d'écart"],
+        ["Débrancher une sonde", "DÉFAUT à l'écran, voyant clignotant, pompe arrêtée" + (esp ? ", alerte reçue sur le téléphone" : "")],
+      ];
+      if (esp) essais.push(["Page web (adresse affichée en bas de l'écran)", "températures, débit, courbe ; un réglage enregistré survit à une coupure de courant"], ["Pompe forcée, circuit plein", "débit affiché > 0,5 L/min"]);
+      if (pro) essais.push(["Pression affichée comparée au manomètre du groupe solaire", "± 0,2 bar"], ["Consigne d'appoint mise au-dessus de la température du ballon, en heures creuses", "le contacteur colle, l'appoint passe à MARCHE"]);
+      return { blocs, fils, runs, extra, railAvant, w12: p230 ? 0 : p.wpompe, conception, montage, essais, code, biblio: ["Adafruit MAX31865", "OneWire", "DallasTemperature (Miles Burton)", "Adafruit SSD1306", "Adafruit GFX Library"],
+        chaine: (r) => { const rows = [[{ t: "Secteur 230 V\nL, N, PE (différentiel 30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur\n2 A courbe C", c: "#8b5a2b" }, { t: "Alimentation 12 V\n" + r.alim[0].split(" (")[0].replace("Mean Well ", ""), c: "#d62828" }, { t: "Fusible " + fr(r.fus12, 2) + " A\n+12 V", c: "#d62828" }].concat(p230 ? [] : [{ t: "Module MOSFET\npompe " + p.wpompe + " W", c: "#d62828" }]).concat([{ t: "Convertisseur 5 V\n" + (esp ? "ESP32 (VIN) → 3,3 V" : "Nano, sondes, écran"), c: "#f08c00" }])];
+          if (p230) rows.push([{ t: "Disjoncteur 2 A\n(même départ)", c: "#8b5a2b" }, { t: "Relais statique\ncommande " + pin("D9", 25), c: "#c2255c" }, { t: "Circulateur 230 V\n" + p.wpompe + " W", c: "#8b5a2b" }]);
+          if (pro) rows.push([{ t: "Circuit dédié 16 A\n(tableau, 30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur 16 A\ndans le coffret", c: "#8b5a2b" }, { t: "Contacteur 25 A\nbobine ← relais statique", c: "#c2255c" }, { t: "Résistance\n" + fr(p.kw) + " kW", c: "#8b5a2b" }]);
+          return rows; },
+        alertes: ["Travaux sur le 230 V : hors tension, consignation, différentiel 30 mA en amont ; coffret raccordé à la terre.", "Eau sanitaire : ballon solaire en préchauffage du chauffe-eau habituel, mitigeur thermostatique à la sortie (le ballon peut dépasser 70 °C : risque de brûlure)."] };
+    },
+  };
+  const CODE_CROQ_BASE = String.raw`// Distributeur de croquettes — NIVEAU BASE (Arduino Nano) — Atelier Créateur (Oodadou)
+// Vis sans fin + moteur pas à pas silencieux (TMC2209), portion PESÉE par une balance sous la gamelle,
+// horloge DS3231 (garde l'heure sans courant), niveau du réservoir par capteur laser, déblocage automatique de la vis.
+#include <Wire.h>
+#include <RTClib.h>
+#include <HX711.h>
+#include <VL53L0X.h>
+#include <Adafruit_SSD1306.h>
+#include <EEPROM.h>
+#include <avr/wdt.h>
+
+// ---------- broches (voir le schéma) ----------
+const int PIN_STEP = 3, PIN_DIR = 4, PIN_EN = 5;   // TMC2209 (EN à LOW = moteur alimenté)
+const int PIN_HX_DT = 6, PIN_HX_SCK = 7;           // balance (HX711)
+const int PIN_BOUTON = 8, PIN_LED = 9;             // bouton façade, voyant
+// ---------- réglages (calculés par l'appli) ----------
+const int NB_REPAS = 2;
+const int REPAS[6][2] = { {7, 30}, {19, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0} };   // heures des repas
+const float PORTION_G = 30.0;          // grammes par repas
+const float CAL_BALANCE = 420.0;       // facteur de la cellule de charge (voir l'étalonnage)
+const int HAUTEUR_RESERVOIR_MM = 300;  // du capteur laser au fond de la trémie
+const int PAS_PAR_TOUR = 1600;         // 200 pas × 8 micro-pas
+const bool SENS_INVERSE = false;       // si la vis tourne à l'envers : true
+
+RTC_DS3231 rtc; HX711 bal; VL53L0X laser; Adafruit_SSD1306 ecran(128, 64, &Wire, -1);
+float gParTour = 8.0;                  // appris tout seul à chaque repas
+float poids = 0, apresRepas = 0, mangeJour = 0, donneJour = 0;
+int niveau = 100, dernierRepas = -1, manuels = 0, jour = -1;
+String etat = "Pret";
+bool defaut = false;
+
+float lirePoids() { return bal.is_ready() ? bal.get_units(5) : poids; }
+void moteur(long pas, bool avant) {
+  digitalWrite(PIN_DIR, avant != SENS_INVERSE ? HIGH : LOW); digitalWrite(PIN_EN, LOW); delay(5);
+  for (long i = 0; i < pas; i++) { digitalWrite(PIN_STEP, HIGH); delayMicroseconds(400); digitalWrite(PIN_STEP, LOW); delayMicroseconds(400); if (i % 400 == 0) wdt_reset(); }
+  digitalWrite(PIN_EN, HIGH);          // moteur coupé entre deux repas : silence, pas d'échauffement
+}
+// distribue jusqu'à atteindre la portion dans la gamelle (complète si elle n'est pas vide)
+void distribuer(float portion) {
+  float w0 = lirePoids();
+  if (w0 > portion * 0.8) { etat = "Gamelle encore pleine"; return; }
+  mangeJour += max(0.0f, apresRepas - w0);                       // ce qui a été mangé depuis le dernier repas
+  float cible = portion - max(0.0f, w0), donne = 0, dernier = w0; int quarts = 0, plat = 0, essais = 0;
+  int maxQuarts = (int)(cible / gParTour * 4 * 3) + 8;
+  etat = "Distribution...";
+  while (donne < cible - 1) {
+    moteur(PAS_PAR_TOUR / 4, true); quarts++; delay(300);
+    float w = lirePoids(); donne = w - w0;
+    if (w - dernier < 0.5) plat++; else plat = 0;
+    dernier = w;
+    if (plat >= 4) {                                           // rien ne tombe depuis 1 tour : croquette coincée ?
+      moteur(PAS_PAR_TOUR / 2, false); plat = 0; essais++;     // demi-tour en arrière, puis on réessaie
+      if (essais > 3) { defaut = true; etat = niveau < 10 ? "RESERVOIR VIDE" : "VIS BLOQUEE"; break; }
+    }
+    if (quarts > maxQuarts) { defaut = true; etat = "RESERVOIR VIDE ?"; break; }
+  }
+  if (quarts > 0 && donne > 1) gParTour = constrain(0.8 * gParTour + 0.2 * (donne / (quarts / 4.0)), 2.0, 40.0);   // apprentissage
+  donneJour += max(0.0f, donne);
+  apresRepas = lirePoids();
+  if (!defaut) etat = "Servi " + String(donne, 0) + " g";
+  EEPROM.put(0, gParTour);
+}
+
+void setup() {
+  pinMode(PIN_STEP, OUTPUT); pinMode(PIN_DIR, OUTPUT); pinMode(PIN_EN, OUTPUT); digitalWrite(PIN_EN, HIGH);
+  pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_LED, OUTPUT);
+  Serial.begin(9600); Wire.begin();
+  ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  if (!rtc.begin()) etat = "HORLOGE ABSENTE";
+  if (rtc.lostPower()) rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));   // pile de l'horloge changée : heure du téléversement
+  laser.init(); laser.setTimeout(500);
+  bal.begin(PIN_HX_DT, PIN_HX_SCK); bal.set_scale(CAL_BALANCE); bal.tare();   // gamelle VIDE posée au démarrage
+  float g; EEPROM.get(0, g); if (g > 2 && g < 40) gParTour = g;
+  wdt_enable(WDTO_8S);
+}
+
+void loop() {
+  wdt_reset();
+  DateTime t = rtc.now();
+  if (t.day() != jour) { jour = t.day(); mangeJour = 0; donneJour = 0; manuels = 0; }
+  poids = lirePoids();
+  int d = laser.readRangeSingleMillimeters();
+  if (!laser.timeoutOccurred() && d < 2000) niveau = constrain(100 - (long)d * 100 / HAUTEUR_RESERVOIR_MM, 0L, 100L);
+  for (int i = 0; i < NB_REPAS; i++) {
+    int m = REPAS[i][0] * 60 + REPAS[i][1];
+    if (t.hour() * 60 + t.minute() == m && dernierRepas != m) { dernierRepas = m; distribuer(PORTION_G); }
+  }
+  // bouton : appui court = demi-portion (1 fois par jour maxi), appui long 3 s = tare (gamelle vide) et effacer le défaut
+  if (digitalRead(PIN_BOUTON) == LOW) {
+    unsigned long t0 = millis(); while (digitalRead(PIN_BOUTON) == LOW && millis() - t0 < 4000) { delay(20); wdt_reset(); }
+    if (millis() - t0 > 3000) { bal.tare(); defaut = false; etat = "Tare faite"; }
+    else if (manuels < 1) { manuels++; distribuer(PORTION_G / 2); }
+    else etat = "Bonus deja donne";
+  }
+  digitalWrite(PIN_LED, defaut || niveau < 15 ? (millis() / 500) % 2 : LOW);
+  ecran.clearDisplay(); ecran.setTextColor(SSD1306_WHITE); ecran.setTextSize(1); ecran.setCursor(0, 0);
+  char h[6]; snprintf(h, 6, "%02d:%02d", t.hour(), t.minute()); ecran.print(h); ecran.print("  reservoir "); ecran.print(niveau); ecran.println(" %");
+  ecran.print("Gamelle "); ecran.print(poids, 0); ecran.println(" g");
+  ecran.print("Mange  "); ecran.print(mangeJour, 0); ecran.print(" / "); ecran.print(donneJour, 0); ecran.println(" g");
+  ecran.print("Vis    "); ecran.print(gParTour, 1); ecran.println(" g/tour");
+  ecran.setCursor(0, 54); ecran.print(etat); ecran.display();
+  delay(500);
+}
+`;
+  const CODE_CROQ_ESP = String.raw`// Distributeur de croquettes — NIVEAU CONFORT / PRO (ESP32) — Atelier Créateur (Oodadou)
+// Confort : tout le niveau Base + page web (horaires, portions, « donner maintenant », tare), historique 7 jours,
+//           alertes sur le téléphone (réservoir bas, vis bloquée, gamelle non mangée depuis 24 h), heure par Internet.
+// Pro     : + 2 animaux reconnus par leur médaille RFID (portion de chacun servie quand il se présente),
+//           horloge DS3231 de secours, alerte de coupure secteur (fonctionne sur batterie).
+#include <WiFi.h>
+#include <WebServer.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include <Wire.h>
+#include <HX711.h>
+#include <VL53L0X.h>
+#include <Adafruit_SSD1306.h>
+#include <time.h>
+
+#define PRO 0
+
+const char* WIFI_NOM = "MaBox";
+const char* WIFI_MDP = "motdepasse";
+const char* NTFY_SUJET = "croquettes-maison-x7k2";
+// ---------- broches ----------
+const int PIN_STEP = 25, PIN_DIR = 26, PIN_EN = 27;
+const int PIN_HX_DT = 32, PIN_HX_SCK = 33;
+const int PIN_BOUTON = 14, PIN_LED = 13;
+const int PIN_RFID_RX = 16;            // Pro : RDM6300 (TX du module via pont 1 kΩ / 2 kΩ)
+const int PIN_SECTEUR = 35;            // Pro : présence secteur (pont 47 kΩ / 10 kΩ sur le 12 V de l'adaptateur)
+// ---------- réglages de départ (modifiables sur la page web) ----------
+const float CAL_BALANCE = 420.0;
+const int HAUTEUR_RESERVOIR_MM = 300;
+const int PAS_PAR_TOUR = 1600;
+const bool SENS_INVERSE = false;
+int nbRepas = 2, repas[6] = { 7 * 60 + 30, 19 * 60, 12 * 60, 0, 0, 0 };
+float portion = 30.0;
+// Pro : 2 animaux
+String nomA = "Animal 1", nomB = "Animal 2", tagA = "", tagB = "";
+float portionA = 30.0, portionB = 30.0;
+
+HX711 bal; VL53L0X laser; Adafruit_SSD1306 ecran(128, 64, &Wire, -1); WebServer web(80); Preferences pref;
+float gParTour = 8.0, poids = 0, apresRepas = 0, mangeJour = 0, donneJour = 0, hist[7] = {0};
+int niveau = 100, dernierRepas = -1, jourCourant = -1;
+unsigned long tAlerte[6] = {0}, tDernierRepasMange = 0;
+String etat = "Pret", dernierTag = "";
+bool defaut = false, aServirA = false, aServirB = false;
+
+void ntfy(int k, const String& titre, const String& msg) {
+  if (WiFi.status() != WL_CONNECTED || (tAlerte[k] && millis() - tAlerte[k] < 6UL * 3600000UL)) return;
+  tAlerte[k] = millis(); HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", titre); h.addHeader("Tags", "cat"); h.POST(msg); h.end();
+}
+float lirePoids() { return bal.wait_ready_timeout(200) ? bal.get_units(5) : poids; }
+void moteur(long pas, bool avant) {
+  digitalWrite(PIN_DIR, avant != SENS_INVERSE ? HIGH : LOW); digitalWrite(PIN_EN, LOW); delay(5);
+  for (long i = 0; i < pas; i++) { digitalWrite(PIN_STEP, HIGH); delayMicroseconds(400); digitalWrite(PIN_STEP, LOW); delayMicroseconds(400); if (i % 800 == 0) yield(); }
+  digitalWrite(PIN_EN, HIGH);
+}
+float distribuer(float p) {
+  float w0 = lirePoids();
+  if (w0 > p * 0.8) { etat = "Gamelle encore pleine"; return 0; }
+  mangeJour += max(0.0f, apresRepas - w0);
+  float cible = p - max(0.0f, w0), donne = 0, dernier = w0; int quarts = 0, plat = 0, essais = 0, maxQ = (int)(cible / gParTour * 12) + 8;
+  while (donne < cible - 1) {
+    moteur(PAS_PAR_TOUR / 4, true); quarts++; delay(300);
+    float w = lirePoids(); donne = w - w0; plat = (w - dernier < 0.5) ? plat + 1 : 0; dernier = w;
+    if (plat >= 4) { moteur(PAS_PAR_TOUR / 2, false); plat = 0; if (++essais > 3) { defaut = true; etat = niveau < 10 ? "RESERVOIR VIDE" : "VIS BLOQUEE"; ntfy(0, "Distributeur : " + etat, "Rien n'est tombe malgre 3 deblocages. Verifier la vis et le reservoir."); break; } }
+    if (quarts > maxQ) { defaut = true; etat = "RESERVOIR VIDE ?"; ntfy(0, "Distributeur : reservoir vide ?", "La vis tourne mais la gamelle ne se remplit pas."); break; }
+  }
+  if (quarts > 0 && donne > 1) gParTour = constrain(0.8 * gParTour + 0.2 * (donne / (quarts / 4.0)), 2.0, 40.0);
+  donneJour += max(0.0f, donne); apresRepas = lirePoids(); if (!defaut) etat = "Servi " + String(donne, 0) + " g";
+  pref.putFloat("gpt", gParTour);
+  return donne;
+}
+int minutes(int& jour) { struct tm t; if (!getLocalTime(&t, 10)) { jour = -1; return -1; } jour = t.tm_yday; return t.tm_hour * 60 + t.tm_min; }
+String hhmm(int m) { char b[6]; snprintf(b, 6, "%02d:%02d", m / 60, m % 60); return String(b); }
+int lireHHMM(const String& s) { int i = s.indexOf(':'); return i < 0 ? 0 : constrain(s.substring(0, i).toInt() * 60 + s.substring(i + 1).toInt(), 0, 1439); }
+void sauver() { pref.putInt("nr", nbRepas); pref.putBytes("rp", repas, sizeof(repas)); pref.putFloat("po", portion); pref.putFloat("pa", portionA); pref.putFloat("pb", portionB); }
+
+#if PRO
+String lireTag() {   // trame RDM6300 : 0x02 + 10 caractères hexa + 2 de contrôle + 0x03
+  static char b[14]; static int n = 0;
+  while (Serial2.available()) { int c = Serial2.read(); if (c == 0x02) n = 0; else if (c == 0x03 && n == 12) { b[10] = 0; n = 0; return String(b); } else if (n < 13) b[n++] = (char)c; }
+  return "";
+}
+#endif
+
+void page() {
+  String s = "<!doctype html><meta name=viewport content='width=device-width'><title>Croquettes</title><body style='font-family:sans-serif;max-width:480px;margin:auto;padding:10px'><h2>Distributeur de croquettes</h2>";
+  if (defaut) s += "<p style='color:#c00'><b>" + etat + "</b></p>";
+  s += "<table style='width:100%;font-size:18px'><tr><td>Gamelle</td><td><b>" + String(poids, 0) + " g</b></td></tr><tr><td>Réservoir</td><td><b>" + String(niveau) + " %</b></td></tr><tr><td>Mangé aujourd'hui</td><td>" + String(mangeJour, 0) + " g</td></tr><tr><td>Servi aujourd'hui</td><td>" + String(donneJour, 0) + " g</td></tr><tr><td>État</td><td>" + etat + "</td></tr></table>";
+  s += "<svg viewBox='0 0 280 90' style='width:100%'>"; float mx = 1; for (int i = 0; i < 7; i++) mx = max(mx, hist[i]);
+  for (int i = 0; i < 7; i++) { int hh = (int)(hist[i] / mx * 70); s += "<rect x='" + String(i * 40 + 5) + "' y='" + String(80 - hh) + "' width='30' height='" + String(hh) + "' fill='#c98a12'/><text x='" + String(i * 40 + 20) + "' y='" + String(76 - hh) + "' font-size='9' text-anchor='middle'>" + String(hist[i], 0) + "</text>"; }
+  s += "</svg><small>grammes mangés, 7 derniers jours (le plus récent à droite)</small>";
+  s += "<p><a href=/donner>Donner une portion maintenant</a> · <a href=/tare>Tare (gamelle vide posée)</a></p><h3>Repas</h3><form action=/regler method=post>";
+  for (int i = 0; i < 6; i++) s += "Repas " + String(i + 1) + " <input type=time name=r" + String(i) + " value=" + (i < nbRepas ? hhmm(repas[i]) : String("")) + "><br>";
+  s += "Portion <input name=po size=4 value=" + String(portion, 0) + "> g<br>";
+#if PRO
+  s += "<h3>Animaux (médaille RFID)</h3>Dernière médaille lue : <b>" + (dernierTag.length() ? dernierTag : String("aucune")) + "</b><br>" + nomA + " : médaille " + tagA + ", portion <input name=pa size=4 value=" + String(portionA, 0) + "> g <a href=/tagA>associer la dernière lue</a><br>" + nomB + " : médaille " + tagB + ", portion <input name=pb size=4 value=" + String(portionB, 0) + "> g <a href=/tagB>associer la dernière lue</a><br>";
+#endif
+  s += "<button>Enregistrer</button></form><p>Vis : " + String(gParTour, 1) + " g par tour (appris)</p></body>";
+  web.send(200, "text/html; charset=utf-8", s);
+}
+void regler() {
+  int n = 0; for (int i = 0; i < 6; i++) { String a = "r" + String(i); if (web.hasArg(a) && web.arg(a).length() >= 4) repas[n++] = lireHHMM(web.arg(a)); }
+  nbRepas = n;
+  if (web.hasArg("po")) portion = constrain(web.arg("po").toFloat(), 5.0f, 400.0f);
+  if (web.hasArg("pa")) portionA = constrain(web.arg("pa").toFloat(), 5.0f, 400.0f);
+  if (web.hasArg("pb")) portionB = constrain(web.arg("pb").toFloat(), 5.0f, 400.0f);
+  sauver(); web.sendHeader("Location", "/"); web.send(303);
+}
+
+void setup() {
+  pinMode(PIN_STEP, OUTPUT); pinMode(PIN_DIR, OUTPUT); pinMode(PIN_EN, OUTPUT); digitalWrite(PIN_EN, HIGH);
+  pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_LED, OUTPUT);
+  Serial.begin(115200); Wire.begin(21, 22);
+  ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C); laser.init(); laser.setTimeout(500);
+  bal.begin(PIN_HX_DT, PIN_HX_SCK); bal.set_scale(CAL_BALANCE); bal.tare();
+  pref.begin("croq", false); gParTour = pref.getFloat("gpt", gParTour); nbRepas = pref.getInt("nr", nbRepas); if (pref.getBytesLength("rp") == sizeof(repas)) pref.getBytes("rp", repas, sizeof(repas));
+  portion = pref.getFloat("po", portion); portionA = pref.getFloat("pa", portionA); portionB = pref.getFloat("pb", portionB);
+#if PRO
+  Serial2.begin(9600, SERIAL_8N1, PIN_RFID_RX, -1);
+  char t[16]; if (pref.getBytes("ta", t, 16) == 16) tagA = String(t); if (pref.getBytes("tb", t, 16) == 16) tagB = String(t);
+#endif
+  WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(WIFI_NOM, WIFI_MDP);
+  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) { WiFi.mode(WIFI_AP); WiFi.softAP("Croquettes", "miaou2024"); }
+  configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org");
+  web.on("/", page); web.on("/regler", HTTP_POST, regler);
+  web.on("/donner", []() { distribuer(portion); web.sendHeader("Location", "/"); web.send(303); });
+  web.on("/tare", []() { bal.tare(); defaut = false; etat = "Tare faite"; web.sendHeader("Location", "/"); web.send(303); });
+#if PRO
+  web.on("/tagA", []() { tagA = dernierTag; char t[16] = {0}; tagA.toCharArray(t, 16); pref.putBytes("ta", t, 16); web.sendHeader("Location", "/"); web.send(303); });
+  web.on("/tagB", []() { tagB = dernierTag; char t[16] = {0}; tagB.toCharArray(t, 16); pref.putBytes("tb", t, 16); web.sendHeader("Location", "/"); web.send(303); });
+#endif
+  web.begin();
+  tDernierRepasMange = millis();
+}
+
+void loop() {
+  web.handleClient();
+  static unsigned long t1 = 0; if (millis() - t1 < 1000) return; t1 = millis();
+  poids = lirePoids();
+  int d = laser.readRangeSingleMillimeters(); if (!laser.timeoutOccurred() && d < 2000) niveau = constrain(100 - (long)d * 100 / HAUTEUR_RESERVOIR_MM, 0L, 100L);
+  int jour, m = minutes(jour);
+  if (jour >= 0 && jour != jourCourant) { if (jourCourant >= 0) { for (int i = 0; i < 6; i++) hist[i] = hist[i + 1]; hist[6] = mangeJour; } mangeJour = 0; donneJour = 0; jourCourant = jour; }
+  for (int i = 0; i < nbRepas && m >= 0; i++) if (m == repas[i] && dernierRepas != m) { dernierRepas = m;
+#if PRO
+    aServirA = tagA.length() > 0; aServirB = tagB.length() > 0; if (!aServirA && !aServirB) distribuer(portion);   // sans médaille associée : comme Confort
+#else
+    distribuer(portion);
+#endif
+  }
+#if PRO
+  String tg = lireTag(); if (tg.length()) { dernierTag = tg;
+    if (tg == tagA && aServirA) { aServirA = false; distribuer(portionA); } else if (tg == tagB && aServirB) { aServirB = false; distribuer(portionB); } }
+  float vs = analogRead(PIN_SECTEUR) * 3.3 / 4095.0 * 5.7; if (vs < 9.0) ntfy(3, "Coupure de courant", "Le distributeur fonctionne sur batterie.");
+#endif
+  if (apresRepas - poids > 3) tDernierRepasMange = millis();                        // le niveau de la gamelle a baissé : l'animal mange
+  if (millis() - tDernierRepasMange > 24UL * 3600000UL) ntfy(1, "L'animal ne mange pas", "La gamelle n'a pas baisse depuis 24 h : a surveiller (ou appeler le veterinaire si ca dure).");
+  if (niveau < 15) ntfy(2, "Reservoir presque vide", "Reste " + String(niveau) + " % de croquettes.");
+  if (digitalRead(PIN_BOUTON) == LOW) { unsigned long t0 = millis(); while (digitalRead(PIN_BOUTON) == LOW && millis() - t0 < 4000) delay(20);
+    if (millis() - t0 > 3000) { bal.tare(); defaut = false; etat = "Tare faite"; } else distribuer(portion / 2); }
+  digitalWrite(PIN_LED, defaut || niveau < 15 ? (millis() / 500) % 2 : LOW);
+  ecran.clearDisplay(); ecran.setTextColor(SSD1306_WHITE); ecran.setTextSize(1); ecran.setCursor(0, 0);
+  ecran.print(m >= 0 ? hhmm(m) : String("--:--")); ecran.print("  reservoir "); ecran.print(niveau); ecran.println(" %");
+  ecran.print("Gamelle "); ecran.print(poids, 0); ecran.println(" g");
+  ecran.print("Mange  "); ecran.print(mangeJour, 0); ecran.println(" g aujourd'hui");
+  ecran.setCursor(0, 44); ecran.print(etat); ecran.setCursor(0, 54); ecran.print(WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("Wi-Fi 192.168.4.1")); ecran.display();
+}
+`;
+  // =====================================================================================================
+  // Distributeur de croquettes automatique
+  const ration = (p) => { const f = p.animal === "chien" ? { sterilise: 1.4, normal: 1.6, actif: 2.0 }[p.activite] : { sterilise: 1.0, normal: 1.2, actif: 1.4 }[p.activite];
+    const kcal = 70 * Math.pow(p.poids, 0.75) * f, g = kcal / p.kcal * 100; return { kcal: Math.round(kcal), g: Math.round(g), portion: Math.round(g / p.repas) }; };
+  // Niveau « Simple » : d'après le guide de Vincent (ESP32 + TMC2208, sans balance, dosage au tour de vis calibré)
+  const CODE_CROQ_SIMPLE = String.raw`// Distributeur de croquettes — NIVEAU SIMPLE (ESP32, sans balance) — Atelier Créateur (Oodadou)
+// D'après le guide de Vincent : vis sans fin + moteur pas à pas, portions dosées au tour de vis (calibration sur la page web),
+// 6 repas par jour, heure par Internet, page web http://croquettes.local, bouton, anti-bourrage, Wi-Fi de secours,
+// historique des 7 derniers jours ; une ou deux gamelles (une vis et un moteur par gamelle).
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <time.h>
+
+const char* WIFI_SSID = "NOM_DE_TON_WIFI";      // réseau 2,4 GHz
+const char* WIFI_PASS = "MOT_DE_PASSE_WIFI";
+const char* HOSTNAME = "croquettes";            // -> http://croquettes.local
+const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
+const int NB_GAMELLES = 1;                      // 2 = deuxième vis / moteur / driver
+const int PIN_STEP = 26, PIN_DIR = 27, PIN_EN = 25, PIN_BOUTON = 33, PIN_LED = 2;
+const int PIN_STEP2 = 16, PIN_DIR2 = 17, PIN_EN2 = 4;   // deuxième gamelle
+const int PAS_PAR_TOUR = 1600;                  // moteur 200 pas × 8 micro-pas (TMC2208 MS1/MS2 non branchés)
+const int DEMI_PERIODE_US = 300;                // vitesse : plus grand = plus lent et plus fort
+const bool SENS_AVANT = HIGH;                   // LOW si la vis tourne à l'envers
+const float TOURS_AVANT_RECUL = 2.0, TOURS_RECUL = 0.25;   // anti-bourrage
+const float PORTION_MAX_G = 100;                // sécurité par repas
+float G_PAR_TOUR = 5.0;                         // remplacé par la calibration (page web)
+float G_PAR_TOUR2 = 5.0;                        // vis de la gamelle 2
+float PORTION_BOUTON = 10;
+int H[6] = {7, 19, 12, 16, 22, 10}, M[6] = {30, 0, 30, 0, 0, 0}; float G[6] = {20, 20, 0, 0, 0, 0}; bool ACTIF[6] = {true, true, false, false, false, false};
+float G2[6] = {0, 0, 0, 0, 0, 0};               // portions de la gamelle 2
+int servi[6] = {-1, -1, -1, -1, -1, -1};        // jour de l'année du dernier service de chaque repas (gardé en mémoire)
+int jH[7] = {-1, -1, -1, -1, -1, -1, -1}; float gH[7] = {0}, g2H[7] = {0}; int vH[7] = {0};   // historique 7 jours
+
+WebServer web(80); Preferences pref;
+String hist[12]; int nh = 0; bool heureOK = false;
+
+void sauver() { pref.putFloat("gpt", G_PAR_TOUR); pref.putFloat("gpt2", G_PAR_TOUR2); pref.putFloat("pbt", PORTION_BOUTON); pref.putBytes("h", H, sizeof(H)); pref.putBytes("m", M, sizeof(M)); pref.putBytes("g", G, sizeof(G)); pref.putBytes("g2", G2, sizeof(G2)); pref.putBytes("a", ACTIF, sizeof(ACTIF)); pref.putBytes("s", servi, sizeof(servi)); }
+void sauverHisto() { pref.putBytes("jh", jH, sizeof(jH)); pref.putBytes("gh", gH, sizeof(gH)); pref.putBytes("g2h", g2H, sizeof(g2H)); pref.putBytes("vh", vH, sizeof(vH)); }
+void charger() { G_PAR_TOUR = pref.getFloat("gpt", G_PAR_TOUR); G_PAR_TOUR2 = pref.getFloat("gpt2", G_PAR_TOUR2); PORTION_BOUTON = pref.getFloat("pbt", PORTION_BOUTON);
+  if (pref.getBytesLength("h") == sizeof(H)) { pref.getBytes("h", H, sizeof(H)); pref.getBytes("m", M, sizeof(M)); pref.getBytes("g", G, sizeof(G)); pref.getBytes("a", ACTIF, sizeof(ACTIF)); pref.getBytes("s", servi, sizeof(servi)); }
+  if (pref.getBytesLength("g2") == sizeof(G2)) pref.getBytes("g2", G2, sizeof(G2));
+  if (pref.getBytesLength("jh") == sizeof(jH)) { pref.getBytes("jh", jH, sizeof(jH)); pref.getBytes("gh", gH, sizeof(gH)); pref.getBytes("g2h", g2H, sizeof(g2H)); pref.getBytes("vh", vH, sizeof(vH)); } }
+String maintenant() { struct tm t; if (!getLocalTime(&t, 10)) return String("heure inconnue"); char b[20]; snprintf(b, sizeof(b), "%02d/%02d %02d:%02d", t.tm_mday, t.tm_mon + 1, t.tm_hour, t.tm_min); return String(b); }
+void note(const String& s) { for (int i = 11; i > 0; i--) hist[i] = hist[i - 1]; hist[0] = maintenant() + " — " + s; if (nh < 12) nh++; }
+// cumul du jour (case 0 = aujourd'hui) : grammes servis par gamelle, passages
+void cumul(int v, float g, int passages) { struct tm t; if (!getLocalTime(&t, 10)) return;
+  if (jH[0] != t.tm_yday) { for (int i = 6; i > 0; i--) { jH[i] = jH[i - 1]; gH[i] = gH[i - 1]; g2H[i] = g2H[i - 1]; vH[i] = vH[i - 1]; } jH[0] = t.tm_yday; gH[0] = 0; g2H[0] = 0; vH[0] = 0; }
+  if (v == 1) g2H[0] += g; else gH[0] += g; vH[0] += passages; sauverHisto(); }
+
+// tourne de n tours (négatif = recul), démarrage doux ; v = gamelle (0 ou 1)
+void tourne(float tours, int v) {
+  int st = v ? PIN_STEP2 : PIN_STEP; digitalWrite(v ? PIN_DIR2 : PIN_DIR, tours >= 0 ? SENS_AVANT : !SENS_AVANT);
+  long pas = (long)(fabs(tours) * PAS_PAR_TOUR);
+  for (long i = 0; i < pas; i++) { int d = DEMI_PERIODE_US + (i < 400 ? (400 - i) : 0);
+    digitalWrite(st, HIGH); delayMicroseconds(d); digitalWrite(st, LOW); delayMicroseconds(d); if (i % 800 == 0) yield(); }
+}
+float tournerAvecRecul(float tours, int v) {
+  int en = v ? PIN_EN2 : PIN_EN; digitalWrite(en, LOW); digitalWrite(PIN_LED, HIGH); delay(20); float fait = 0;
+  while (fait < tours) { float t = min(TOURS_AVANT_RECUL, tours - fait); tourne(t, v); fait += t; if (fait < tours) { tourne(-TOURS_RECUL, v); tourne(TOURS_RECUL, v); } web.handleClient(); }
+  digitalWrite(en, HIGH); digitalWrite(PIN_LED, LOW); return fait;   // moteur coupé au repos : silence, pas de chauffe
+}
+void servir(float g, const String& pourquoi, int v) { g = constrain(g, 0, PORTION_MAX_G); if (g <= 0 || v >= NB_GAMELLES) return; tournerAvecRecul(g / (v ? G_PAR_TOUR2 : G_PAR_TOUR), v); cumul(v, g, 0);
+  note(String(g, 0) + " g" + (NB_GAMELLES > 1 ? " gamelle " + String(v + 1) : String("")) + " (" + pourquoi + ")"); }
+
+String page() {
+  String s = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Croquettes</title><body style='font-family:sans-serif;max-width:520px;margin:auto;padding:10px'><h2>Croquettes</h2>";
+  s += "<p>" + maintenant() + (heureOK ? "" : " <b style=color:#a00>(pas d'heure : repas programmés en attente)</b>") + "</p>";
+  s += "<form action=/servir><input name=g type=number value=" + String(PORTION_BOUTON, 0) + " style=width:70px> g ";
+  if (NB_GAMELLES > 1) s += "<select name=v><option value=0>gamelle 1</option><option value=1>gamelle 2</option></select> ";
+  s += "<button>Servir maintenant</button></form><h3>Repas</h3><form action=/repas>";
+  for (int i = 0; i < 6; i++) { s += "<p><input type=checkbox name=a" + String(i) + (ACTIF[i] ? " checked" : "") + "> <input name=h" + String(i) + " type=number min=0 max=23 value=" + String(H[i]) + " style=width:50px> h <input name=m" + String(i) + " type=number min=0 max=59 value=" + String(M[i]) + " style=width:50px> — <input name=g" + String(i) + " type=number value=" + String(G[i], 0) + " style=width:60px> g";
+    if (NB_GAMELLES > 1) s += " + <input name=k" + String(i) + " type=number value=" + String(G2[i], 0) + " style=width:60px> g (gamelle 2)"; s += "</p>"; }
+  s += "<p>Portion du bouton <input name=pb type=number value=" + String(PORTION_BOUTON, 0) + " style=width:60px> g" + (NB_GAMELLES > 1 ? " (gamelle 1)" : "") + "</p><button>Enregistrer</button></form>";
+  s += "<h3>7 derniers jours</h3><table border=1 cellpadding=4 style=border-collapse:collapse><tr><th>jour</th><th>servi (g)</th>" + String(NB_GAMELLES > 1 ? "<th>gamelle 2 (g)</th>" : "") + "<th>passages</th></tr>";
+  for (int i = 0; i < 7; i++) if (jH[i] >= 0) s += "<tr><td>" + String(i == 0 ? "aujourd'hui" : (i == 1 ? "hier" : "il y a " + String(i) + " j")) + "</td><td>" + String(gH[i], 0) + "</td>" + (NB_GAMELLES > 1 ? "<td>" + String(g2H[i], 0) + "</td>" : String("")) + "<td>" + String(vH[i]) + "</td></tr>";
+  s += "</table>";
+  s += "<h3>Calibration</h3><p>Grammes par tour : <b>" + String(G_PAR_TOUR, 2) + "</b>" + (NB_GAMELLES > 1 ? " · gamelle 2 : <b>" + String(G_PAR_TOUR2, 2) + "</b>" : String("")) + "</p><p><a href=/cal10?v=0>Lancer 10 tours</a>" + (NB_GAMELLES > 1 ? " · <a href=/cal10?v=1>10 tours gamelle 2</a>" : "") + " (bol taré sous la goulotte), puis :</p><form action=/cal><input name=p type=number step=0.1 placeholder='poids obtenu (g)'> " + (NB_GAMELLES > 1 ? "<select name=v><option value=0>gamelle 1</option><option value=1>gamelle 2</option></select> " : "") + "<button>Valider</button></form>";
+  s += "<h3>Derniers repas</h3><ul>"; for (int i = 0; i < nh; i++) s += "<li>" + hist[i] + "</li>"; s += "</ul><p><a href=/api>données (JSON)</a></p></body>";
+  return s;
+}
+void retour() { web.sendHeader("Location", "/"); web.send(303); }
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_STEP, OUTPUT); pinMode(PIN_DIR, OUTPUT); pinMode(PIN_EN, OUTPUT); digitalWrite(PIN_EN, HIGH);
+  if (NB_GAMELLES > 1) { pinMode(PIN_STEP2, OUTPUT); pinMode(PIN_DIR2, OUTPUT); pinMode(PIN_EN2, OUTPUT); digitalWrite(PIN_EN2, HIGH); }
+  pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_LED, OUTPUT);
+  pref.begin("croq", false); charger();
+  WiFi.mode(WIFI_STA); WiFi.setHostname(HOSTNAME); WiFi.begin(WIFI_SSID, WIFI_PASS);
+  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) { WiFi.mode(WIFI_AP_STA); WiFi.softAP("Croquettes-Secours", "miaou1234"); WiFi.begin(WIFI_SSID, WIFI_PASS); Serial.println("Wi-Fi de secours : http://192.168.4.1"); }
+  else { Serial.print("http://"); Serial.println(WiFi.localIP()); }
+  MDNS.begin(HOSTNAME); configTzTime(TZ_INFO, "pool.ntp.org");
+  web.on("/", []() { web.send(200, "text/html; charset=utf-8", page()); });
+  web.on("/servir", []() { float g = web.arg("g").toFloat(); int v = constrain((int)web.arg("v").toInt(), 0, NB_GAMELLES - 1); retour(); servir(g > 0 ? g : PORTION_BOUTON, "à distance", v); });
+  web.on("/repas", []() { for (int i = 0; i < 6; i++) { ACTIF[i] = web.hasArg("a" + String(i)); H[i] = constrain((int)web.arg("h" + String(i)).toInt(), 0, 23); M[i] = constrain((int)web.arg("m" + String(i)).toInt(), 0, 59); G[i] = constrain(web.arg("g" + String(i)).toFloat(), 0, PORTION_MAX_G); if (NB_GAMELLES > 1) G2[i] = constrain(web.arg("k" + String(i)).toFloat(), 0, PORTION_MAX_G); }
+    if (web.arg("pb").toFloat() > 0) PORTION_BOUTON = web.arg("pb").toFloat(); sauver(); retour(); });
+  web.on("/cal10", []() { int v = constrain((int)web.arg("v").toInt(), 0, NB_GAMELLES - 1); retour(); tournerAvecRecul(10, v); note("calibration : 10 tours, gamelle " + String(v + 1)); });
+  web.on("/cal", []() { float p = web.arg("p").toFloat(); int v = constrain((int)web.arg("v").toInt(), 0, NB_GAMELLES - 1); if (p > 1) { if (v) G_PAR_TOUR2 = p / 10.0; else G_PAR_TOUR = p / 10.0; sauver(); note("calibration gamelle " + String(v + 1) + " : " + String(p / 10.0, 2) + " g/tour"); } retour(); });
+  web.on("/api", []() { String j = "{\"g_par_tour\":" + String(G_PAR_TOUR, 2) + ",\"gamelles\":" + String(NB_GAMELLES) + ",\"repas\":["; for (int i = 0; i < 6; i++) j += String(i ? "," : "") + "{\"actif\":" + String(ACTIF[i] ? "true" : "false") + ",\"h\":" + String(H[i]) + ",\"m\":" + String(M[i]) + ",\"g\":" + String(G[i], 0) + ",\"g2\":" + String(G2[i], 0) + "}";
+    j += "],\"jours\":["; bool prem = true; for (int i = 0; i < 7; i++) if (jH[i] >= 0) { j += String(prem ? "" : ",") + "{\"il_y_a\":" + String(i) + ",\"g\":" + String(gH[i], 0) + ",\"g2\":" + String(g2H[i], 0) + ",\"passages\":" + String(vH[i]) + "}"; prem = false; }
+    web.send(200, "application/json", j + "]}"); });
+  web.begin();
+}
+
+void loop() {
+  web.handleClient();
+  static bool avant = HIGH; bool b = digitalRead(PIN_BOUTON); if (avant == HIGH && b == LOW) { delay(40); if (digitalRead(PIN_BOUTON) == LOW) servir(PORTION_BOUTON, "bouton", 0); } avant = b;
+  static unsigned long tc = 0; if (millis() - tc < 1000) return; tc = millis();
+  struct tm t; heureOK = getLocalTime(&t, 10); if (!heureOK) return;
+  for (int i = 0; i < 6; i++) if (ACTIF[i] && (G[i] > 0 || G2[i] > 0) && t.tm_hour == H[i] && t.tm_min == M[i] && servi[i] != t.tm_yday) { servi[i] = t.tm_yday; sauver(); String q = "repas de " + String(H[i]) + " h " + String(M[i]); servir(G[i], q, 0); servir(G2[i], q, 1); }
+}
+`;
+  // mécanique du distributeur : meuble (fiche), tour + vis imprimée dans un tube PVC, tour + distributeur de céréales
+  function mecaCroq(p) {
+    const m = p.meca || "meuble";
+    if (m === "vis3d") return { gpt: 5, horsTotal: "électronique et mécanique (tour, vis, tube, trémie)", extra: [
+      ["Vis sans fin Ø 34, pas 24, imprimée en 3D (fiche impression 3D « Vis sans fin pour distributeur de croquettes »), PETG ≈ 25 g", 1, 3, "PETG", "magasins 3D, Amazon"],
+      ["Tube PVC d'évacuation Ø 40 (≈ 36 mm intérieur), 20 cm + bouchon Ø 40 (palier, percé Ø 6,5)", 1, 6, "tube et bouchon PVC Ø 40", "magasins de bricolage"],
+      ["Coude PVC Ø 40 à 45° (goulotte) + boîte alimentaire 2–3 L avec couvercle (trémie)", 1, 8, "coude PVC 45°, boîte hermétique", "magasins de bricolage, supermarché"],
+      ["Contreplaqué 10 mm 40 × 60 cm (socle, 2 montants, étagère, dos, plaque moteur) + vis à bois + 2 équerres 30 mm", 1, 14, "CP 10 mm", "magasins de bricolage"],
+      ["Vis M3 × 10 (moteur) × 4 + 2 colliers de serrage Ø 40 + silicone alimentaire", 1, 6, "visserie M3, colliers", "Würth, magasins de bricolage"]],
+      conception: "Mécanique (guide de Vincent, variante tube PVC) : vis sans fin Ø 34 au pas de 24 imprimée en 3D, qui tourne dans un simple tube PVC Ø 40 du commerce au lieu d'un tube imprimé — moins d'impression, intérieur lisse, facile à laver. Trémie = boîte alimentaire 2–3 L collée sur une fenêtre au-dessus du tube, sortie par une fenêtre dessous au bout, goulotte en coude PVC 45°. Environ 5 g par tour.",
+      montage: ["Tour en contreplaqué 10 mm : socle 30 × 25 cm, 2 montants 28 × 15 cm, étagère 25 × 15 cm à 16 cm du sol, dos 28 × 27 cm (cache les fils). Visser ou lester la tour pour qu'elle ne bascule pas.", "Imprimer la vis (fiche impression 3D « Vis sans fin pour distributeur de croquettes » : PETG, 4 périmètres, supports arborescents sous les spires) ; ébarber les spires, elle doit tourner dans le tube sans frotter.", "Tube PVC Ø 40 de 15 cm : fenêtre 24 × 45 mm sur le dessus côté moteur (entrée), fenêtre 26 × 33 mm dessous au bout (sortie) ; bouchon au bout percé Ø 6,5 pour le pion de la vis.", "Plaque moteur en CP : trou Ø 23 et 4 trous Ø 3,4 à 31 mm d'entraxe ; moteur vissé derrière, vis emboîtée sur l'axe (méplat : une goutte de colle si c'est lâche), tube tenu par 2 colliers ; la sortie dépasse de 5,5 cm le bord de l'étagère.", "Trémie : boîte percée d'un rectangle 24 × 45 mm, collée au silicone alimentaire sur l'entrée ; deux plans inclinés à l'intérieur si les croquettes font une voûte. Coude 45° sous la sortie, 2 à 3 cm au-dessus de la gamelle."],
+      implant: "Électronique dans une boîte fixée sous l'étagère, à l'abri des croquettes et des pattes.",
+      alertes: ["Plastique d'impression et PVC d'évacuation ne sont pas certifiés alimentaires : croquettes sèches seulement, nettoyage tous les 15 jours (pinceau, chiffon humide, séchage complet), pas de lave-vaisselle pour la vis imprimée. Pour un contact alimentaire certifié, préférer la variante « distributeur de céréales »."] };
+    if (m === "cereales") return { gpt: 25, horsTotal: "électronique et mécanique (tour, distributeur de céréales)", extra: [
+      ["Distributeur de céréales simple à molette (roue à palettes)", 1, 20, "distributeur à molette ≈ 30 g par tour (ex. Pearl ZX6167, double) ou simple à 1 réservoir", "Pearl, Amazon, magasins de cuisine"],
+      ["Accouplement rigide 5 mm → axe de la molette (6 à 8 mm)", 1, 4, "accouplement 5 → 8 mm (Adafruit 1176 souple, ou rigide 14 × 25 mm Tinytronics / Amazon)", "Adafruit, Tinytronics, Amazon"],
+      ["Contreplaqué 10 mm 40 × 60 cm (tour + planche moteur) + vis à bois, colliers ou équerres", 1, 14, "CP 10 mm", "magasins de bricolage"],
+      ["Vis M3 × (épaisseur + 4 mm) pour le moteur × 4", 1, 1, "visserie M3", "Würth"]],
+      conception: "Mécanique sans imprimante 3D : un distributeur de céréales à molette fait déjà trémie et doseur, en plastique alimentaire ; le moteur remplace la main par un accouplement 5 mm → axe de la molette. La roue à palettes donne beaucoup par tour (20 à 40 g) : portions moins fines qu'avec une vis, la calibration en tient compte.",
+      montage: ["Tour en contreplaqué 10 mm (socle 30 × 25 cm, montants 28 × 15 cm) avec une planche verticale pour le moteur.", "Démonter la molette, mesurer l'axe (rond ou carré, 6 à 8 mm), choisir l'accouplement (un axe carré se lime ou se colle dans un manchon).", "Planche moteur : trou Ø 23 et 4 trous Ø 3,4 à 31 mm d'entraxe ; moteur vissé derrière la planche.", "Aligner précisément l'axe du moteur et celui de la roue (un désaxement fait forcer le moteur) ; fixer le distributeur sur la tour, sortie 2 à 3 cm au-dessus de la gamelle."],
+      implant: "Électronique dans une boîte fixée au dos de la tour.", alertes: [] };
+    return { gpt: 8, horsTotal: "électronique ; le meuble est chiffré dans sa fiche", extra: [],
+      conception: "Mécanique « meuble » : vis Ø 40 dans un tube PVC Ø 50 fendu sur le dessus, sous la trémie inclinée du meuble (fiche « Distributeur de croquettes automatique », chiffrée à part).",
+      montage: ["Construire le meuble (fiche « Distributeur de croquettes automatique »), réservoir verni ou huilé à l'intérieur.", "Imprimer (fiche impression 3D « Vis sans fin pour distributeur de croquettes », Ø 44 pour un tube Ø 50) ou acheter la vis sans fin et la monter dans le tube PVC Ø 50 fendu sur le dessus ; accoupler l'axe du moteur NEMA 17 (manchon 5 mm)."],
+      implant: "Plaque au fond du socle du meuble.", alertes: [] };
+  }
+  function croqSimple(p) {
+    const rt = ration(p), MC = mecaCroq(p), blocs = [], fils = [], runs = [], extra = [];
+    blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+    blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton « portion »", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu.GPIO 33", t: "ON", lab: "pull-up interne" });
+    blocs.push({ id: "drv", k: "tmc", side: "R", titre: "Driver TMC2208 / TMC2209 (mode autonome)", pins: [["STEP", null], ["DIR", null], ["EN", null], ["VIO", "3V3"], ["GND", "GND"], ["VM (100 µF)", "+12V"], ["A1 A2 B1 B2 → moteur", null], ["MS1 MS2 PDN CLK : non branchés (1/8 de pas)", null]] });
+    fils.push({ a: "drv.STEP", b: "mcu.GPIO 26", t: "PWM" }, { a: "drv.DIR", b: "mcu.GPIO 27", t: "ON" }, { a: "drv.EN", b: "mcu.GPIO 25", t: "ON", lab: "haut = moteur coupé" });
+    const plus = p.plus || "aucun", rtcOn = plus !== "aucun", cpl = plus === "complet";
+    const deux = p.gamelles === "2";
+    if (deux) { blocs.push({ id: "drv2", k: "tmc", side: "R", titre: "Driver TMC2208 n° 2 (gamelle 2)", pins: [["STEP", null], ["DIR", null], ["EN", null], ["VIO", "3V3"], ["GND", "GND"], ["VM (100 µF)", "+12V"], ["A1 A2 B1 B2 → moteur 2", null]] }, { id: "mot2", k: "nema17", titre: "Moteur pas à pas n° 2" });
+      fils.push({ a: "drv2.STEP", b: "mcu.GPIO 16", t: "PWM" }, { a: "drv2.DIR", b: "mcu.GPIO 17", t: "ON" }, { a: "drv2.EN", b: "mcu.GPIO 4", t: "ON", lab: "haut = moteur 2 coupé" }); }
+    if (rtcOn) { blocs.push({ id: "rtc", k: "rtc", side: "L", titre: "Horloge DS3231 (pile CR2032)", pins: [["VCC", "3V3"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "rtc.SDA", b: "mcu.GPIO 21", t: "I2C" }, { a: "rtc.SCL", b: "mcu.GPIO 22", t: "I2C" }); }
+    if (cpl) { blocs.push({ id: "pir", k: "am312", side: "L", titre: "Détecteur de passage AM312 (vise la gamelle)", pins: [["VCC (3,3 V)", "3V3"], ["GND", "GND"], ["OUT", null]] }); fils.push({ a: "pir.OUT", b: "mcu.GPIO 32", t: "ON", lab: "3,3 V : direct sur l'ESP32" }); }
+    blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" }, { id: "mot", k: "nema17" });
+    if (cpl) runs.push({ a: "Détecteur de passage", L: 0.5, ref: "câble 3 fils 0,22 mm²", note: "Le petit AM312 se colle sous l'étagère ou sur la tour, lentille tournée vers la place du chat devant la gamelle (portée ≈ 3 m : le masquer avec un tube de 2 cm pour qu'il ne voie que la gamelle)." });
+    runs.push({ a: "Moteur → driver", L: 0.4, ref: "câble 4 fils du moteur (fourni), connecteur JST-XH", note: "Les 2 fils qui « sonnent » ensemble au multimètre forment une bobine (A1/A2), les 2 autres B1/B2. Jamais brancher ou débrancher le moteur sous tension : le driver grille." }, { a: "Bouton (façade)", L: 0.3, ref: "2 fils 0,22 mm²", note: "Bouton à portée de main, pas des pattes." });
+    extra.push(["Condensateur 100 µF 25 V (au plus près de VM / GND du driver) + petit radiateur collé sur le driver", deux ? 2 : 1, 1.5, "électrolytique 100 µF 25 V", "RS, Conrad"]); MC.extra.forEach((x) => extra.push(x));
+    if (deux) { const mec2 = MC.extra.filter((x) => !/Contreplaqué/.test(x[0])).map((x) => ["Gamelle 2 : " + x[0].charAt(0).toLowerCase() + x[0].slice(1), x[1], x[2], x[3], x[4]]);
+      if (!mec2.length) mec2.push(["Gamelle 2 : deuxième vis Ø 40 + tube PVC Ø 50 fendu + manchon 5 mm (meuble élargi à deux trémies)", 1, 15, "vis imprimée ou du commerce, tube PVC Ø 50", "magasins de bricolage"]);
+      mec2.forEach((x) => extra.push(x)); }
+    const nr = Math.min(6, Math.max(1, Math.round(p.repas))), H0 = [[7, 30], [19, 0], [12, 30], [16, 0], [22, 0], [10, 0]], hs = H0.slice(0, nr).sort((a, b) => a[0] * 60 + a[1] - b[0] * 60 - b[1]), all = hs.concat(H0.slice(nr));
+    let code = repl(CODE_CROQ_SIMPLE, [["float G_PAR_TOUR = 5.0;", "float G_PAR_TOUR = " + MC.gpt + ".0;"], ["float PORTION_BOUTON = 10;", "float PORTION_BOUTON = " + Math.max(5, Math.round(rt.portion / 2)) + ";"],
+      ["float G_PAR_TOUR2 = 5.0;", "float G_PAR_TOUR2 = " + MC.gpt + ".0;"], ["const int NB_GAMELLES = 1;", "const int NB_GAMELLES = " + (deux ? 2 : 1) + ";"],
+      ["float G2[6] = {0, 0, 0, 0, 0, 0};", "float G2[6] = {" + all.map((x, i) => (deux && i < nr ? rt.portion : 0)).join(", ") + "};"],
+      ["int H[6] = {7, 19, 12, 16, 22, 10}, M[6] = {30, 0, 30, 0, 0, 0}; float G[6] = {20, 20, 0, 0, 0, 0}; bool ACTIF[6] = {true, true, false, false, false, false};",
+        "int H[6] = {" + all.map((x) => x[0]).join(", ") + "}, M[6] = {" + all.map((x) => x[1]).join(", ") + "}; float G[6] = {" + all.map((x, i) => (i < nr ? rt.portion : 0)).join(", ") + "}; bool ACTIF[6] = {" + all.map((x, i) => (i < nr ? "true" : "false")).join(", ") + "};"]]);
+    const sujet = "croquettes-" + (Math.round(p.poids * 7 + p.kcal) % 997 + 101) + "-" + (p.animal === "chien" ? "chien" : "chat");
+    if (rtcOn) code = repl(code, [["#include <time.h>", "#include <time.h>\n#include <sys/time.h>\n#include <Wire.h>\n#include <RTClib.h>   // bibliothèque « RTClib » (Adafruit)"],
+      ["WebServer web(80); Preferences pref;", "WebServer web(80); Preferences pref; RTC_DS3231 rtc; bool rtcOK = false;"],
+      ["MDNS.begin(HOSTNAME); configTzTime(TZ_INFO, \"pool.ntp.org\");", "Wire.begin(21, 22); rtcOK = rtc.begin();\n  // l'horloge garde l'heure UTC : elle remet l'heure de l'ESP32 au démarrage, même sans Internet\n  if (rtcOK && !rtc.lostPower()) { struct timeval tv = { (time_t)rtc.now().unixtime(), 0 }; settimeofday(&tv, nullptr); }\n  MDNS.begin(HOSTNAME); configTzTime(TZ_INFO, \"pool.ntp.org\");"],
+      ["struct tm t; heureOK = getLocalTime(&t, 10); if (!heureOK) return;", "struct tm t; heureOK = getLocalTime(&t, 10); if (!heureOK) return;\n  // heure Internet reçue : on recale l'horloge DS3231 une fois par heure\n  static unsigned long tRtc = 0; if (rtcOK && WiFi.status() == WL_CONNECTED && (tRtc == 0 || millis() - tRtc > 3600000UL)) { tRtc = millis(); rtc.adjust(DateTime((uint32_t)time(nullptr))); }"],
+      ["(heureOK ? \"\" : \" <b style=color:#a00>(pas d'heure : repas programmés en attente)</b>\")", "(heureOK ? \"\" : \" <b style=color:#a00>(pas d'heure : repas programmés en attente)</b>\") + (rtcOK ? \" · horloge DS3231 OK\" : \" · <b style=color:#a00>horloge DS3231 absente</b>\")"]]);
+    if (cpl) code = repl(code, [["WebServer web(80);", ntfyFn(sujet, 3) + "\nconst int PIN_PIR = 32;\nconst unsigned long ATTENTE_MAX_MS = 4UL * 3600000UL;   // alerte si le chat n'est pas venu 4 h après un repas\nunsigned long tRepas = 0, tVisite = 0; bool attendVisite = false; int visitesJour = 0, jourVisites = -1;\nWebServer web(80);"],
+      ["pinMode(PIN_BOUTON, INPUT_PULLUP);", "pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_PIR, INPUT);"],
+      ["servi[i] = t.tm_yday; sauver();", "servi[i] = t.tm_yday; sauver(); tRepas = millis(); attendVisite = true; ntfy(1, \"Repas servi\", String(G[i], 0) + \" g à \" + String(H[i]) + \" h \" + String(M[i]));"],
+      ["static unsigned long tc = 0;", "// passage du chat devant la gamelle (une visite = un passage séparé d'au moins 1 min)\n  static bool pirAvant = LOW; bool pv = digitalRead(PIN_PIR); if (pv == HIGH && pirAvant == LOW && (tVisite == 0 || millis() - tVisite > 60000UL)) { tVisite = millis(); attendVisite = false; struct tm tv; if (getLocalTime(&tv, 10)) { if (tv.tm_yday != jourVisites) { jourVisites = tv.tm_yday; visitesJour = 0; } } visitesJour++; cumul(0, 0, 1); note(\"passage du chat\"); } pirAvant = pv;\n  if (attendVisite && millis() - tRepas > ATTENTE_MAX_MS) { attendVisite = false; ntfy(0, \"Le chat n'est pas venu manger\", \"Aucun passage devant la gamelle depuis 4 h après le repas : vérifier le chat et la gamelle.\"); note(\"ALERTE : pas de passage après le repas\"); }\n  static unsigned long tc = 0;"],
+      ["s += \"<h3>Calibration</h3>", "s += \"<p>Passages du chat aujourd'hui : <b>\" + String(visitesJour) + \"</b>\" + (attendVisite ? \" · repas pas encore visité\" : \"\") + \"</p>\";\n  s += \"<h3>Calibration</h3>"]]);
+    if (p.animal === "chien") code = code.replace(/chat/g, "chien");
+    const R = { boitier: "meuble", lieu: MC.implant.startsWith("Électronique dans une boîte") ? "dans la boîte de l'électronique" : "dans le meuble", plaqueL: 120, blocs, fils, runs, extra, w12: 8, code, biblio: [], horsTotal: MC.horsTotal,
+      conception: [`Ration calculée pour un ${p.animal} de ${p.poids} kg : ≈ ${rt.kcal} kcal par jour, soit ${rt.g} g de croquettes à ${p.kcal} kcal / 100 g, en ${nr} repas de ${rt.portion} g (déjà mis dans le programme). Vérifier avec la ration du paquet.`, MC.conception,
+        "Dosage au tour de vis : portion (g) ÷ grammes par tour = nombre de tours. Les grammes par tour se mesurent une fois (page web › Calibration : 10 tours dans un bol taré sur une balance de cuisine) et se refont à chaque changement de croquettes.",
+        "Moteur pas à pas + driver TMC2208 / 2209 en mode autonome (1/8 de pas, silencieux) : démarrage doux, petit recul d'un quart de tour tous les 2 tours (anti-bourrage), moteur coupé au repos (aucun bruit, aucune chauffe).",
+        "Page web http://croquettes.local : servir maintenant, 6 repas avec leur portion, portion du bouton, calibration, 12 derniers repas, quantités servies et passages sur les 7 derniers jours, /api en JSON (Home Assistant). Sans box : Wi-Fi « Croquettes-Secours » (miaou1234) pour servir à la main. Réglages gardés en mémoire ; un repas n'est servi qu'une fois par jour, même si la carte redémarre.",
+        "Limite de ce niveau : il ne voit ni la trémie vide ni une vis bloquée, et ne sait pas si le chat a mangé. Le niveau Confort ajoute la balance sous la gamelle (portions pesées, alerte « ne mange pas ») et le laser du réservoir, sur la même mécanique.",
+        "Un seul bloc secteur 12 V certifié alimente tout (moteur en direct, ESP32 par le convertisseur réglé à 5 V) : aucun 230 V dans le montage."],
+      montage: MC.montage.concat(["Convertisseur : 12 V seul sur l'entrée, régler la sortie à 5,0 V au multimètre AVANT de brancher l'ESP32 (plus de 5,5 V la détruit).", "Driver : condensateur 100 µF au plus près de VM / GND ; Vref ≈ 1,1 V (≈ 0,8 A, formule du vendeur), moteur débranché.", "Câbler selon le schéma (masse commune jack, convertisseur, driver, ESP32), puis le moteur, toujours hors tension.", "Mettre le nom et le mot de passe du Wi-Fi (2,4 GHz) en haut du programme, téléverser (carte « ESP32 Dev Module » ; maintenir BOOT si l'envoi reste sur « Connecting… »).", "Calibrer : remplir la trémie, servir 20 g pour amorcer la vis, puis page web › Calibration › « Lancer 10 tours » dans un bol taré, saisir le poids ; refaire 2 fois."]),
+      essais: [["Sortie du convertisseur, ESP32 débranché", "5,0 V ± 0,1"], ["Page web, trémie vide : « Servir 10 g »", "la vis tourne doucement, recule un peu tous les 2 tours, s'arrête ; LED bleue allumée pendant le service"], ["Sens de rotation", "la vis pousse vers la sortie (sinon SENS_AVANT = LOW, ou inverser les 2 fils d'UNE bobine, hors tension)"], ["Moteur qui vibre sans tourner", "bobines mal appariées ou Vref trop bas"], ["Bouton", "une portion servie"], ["Rodage 3 jours", "repas à l'heure, quantité plausible, rien à côté de la gamelle ; laisser une réserve de croquettes au chat pendant le rodage"]],
+      chaine: (r) => [[{ t: "Prise 230 V\n(bloc secteur certifié)", c: "#8b5a2b" }, { t: "Bloc 12 V 2 A\njack 5,5 × 2,1", c: "#d62828" }, { t: "+12 V\ndriver du moteur", c: "#d62828" }, { t: "Convertisseur 5 V\nESP32", c: "#f08c00" }]],
+      alertes: ["Le distributeur ne remplace pas un passage humain : au-delà de 24 h d'absence, quelqu'un vérifie que le chat mange et boit.", "Croquettes sèches uniquement (la pâtée colmate la vis et tourne)."].concat(MC.alertes) };
+    if (deux) {
+      R.conception.splice(2, 0, "Deux gamelles : une deuxième vis avec son moteur et son driver (GPIO 16, 17, 4), chaque repas a deux portions réglables séparément, chaque vis sa calibration. Les vis tournent l'une après l'autre : un seul bloc 12 V 2 A suffit. Pour deux animaux qui se volent la gamelle, il faut les identifier : niveau Pro (médaille ou puce).");
+      R.montage.splice(R.montage.length - 3, 0, "Deuxième driver et deuxième moteur câblés comme le premier (STEP → GPIO 16, DIR → GPIO 17, EN → GPIO 4), avec leur condensateur 100 µF ; les deux gamelles à au moins 1 m l'une de l'autre.");
+      R.essais.push(["Page web : servir 10 g sur la gamelle 2", "seule la vis 2 tourne ; « gamelle 2 » dans les derniers repas"], ["Calibration", "10 tours et poids saisi pour chaque gamelle (les deux vis ne donnent jamais exactement pareil)"]);
+    }
+    if (rtcOn) {
+      R.biblio = ["RTClib (Adafruit) — gestionnaire de bibliothèques"];
+      R.conception.splice(5, 0, "Horloge DS3231 à pile : l'heure Internet la recale toutes les heures ; si la box est coupée ou si l'ESP32 redémarre sans Wi-Fi, c'est elle qui donne l'heure et les repas partent quand même (le guide d'origine attend Internet).");
+      R.montage.splice(R.montage.length - 2, 0, "Horloge DS3231 : VCC sur 3V3, SDA → GPIO 21, SCL → GPIO 22 ; pile CR2032 en place (sur le module ZS-042, retirer la diode de charge ou mettre une LIR2032 rechargeable).");
+      R.essais.push(["Box débranchée, ESP32 redémarré", "la page (Wi-Fi de secours) affiche la bonne heure et « horloge DS3231 OK » ; le repas suivant part à l'heure"]);
+    }
+    if (cpl) {
+      R.conception.splice(6, 0, `Détecteur de passage AM312 visant la place devant la gamelle : chaque passage est noté (compteur du jour sur la page) ; si le ${p.animal} ne vient pas dans les 4 h après un repas, alerte sur le téléphone. Chaque repas servi envoie aussi une notification. Appli gratuite ntfy, s'abonner au sujet « ${sujet} » (le changer en haut du programme pour un sujet à toi).`);
+      R.montage.splice(R.montage.length - 2, 0, "Détecteur AM312 : VCC sur 3V3 (pas 5 V : sa sortie irait à 5 V sur l'ESP32), OUT → GPIO 32 ; le masquer avec un bout de gaine ou de tube pour qu'il ne voie que la gamelle.");
+      R.essais.push(["Passer la main devant le détecteur", "« passage du chat » dans les derniers repas, compteur du jour + 1 (un passage par minute au plus)"], ["Repas servi (téléphone abonné à ntfy)", "notification « Repas servi » ; sans passage pendant 4 h : « Le chat n'est pas venu manger »"]);
+    }
+    return R;
+  }
+  KITS.e_distributeur_croquettes = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["simple", "Simple — ESP32 sans balance, dosage au tour de vis (guide de Vincent)"], ["base", "Base — Arduino Nano, autonome, portion pesée"], ["confort", "Confort — ESP32, téléphone, alertes"], ["pro", "Pro — 2 animaux (RFID), batterie de secours"]] },
+      { id: "meca", label: "Mécanique", type: "sel", def: "meuble", options: [["meuble", "Meuble en bois + vis Ø 40 dans un tube PVC Ø 50 (fiche du meuble)"], ["vis3d", "Tour en bois + vis imprimée 3D dans un tube PVC Ø 40"], ["cereales", "Tour en bois + distributeur de céréales détourné (sans imprimante 3D)"]] },
+      { id: "gamelles", label: "Nombre de gamelles", type: "sel", def: "1", si: (p) => p.niveau === "simple", options: [["1", "Une gamelle"], ["2", "Deux gamelles (2 animaux, 2 vis et 2 moteurs, portions séparées)"]] },
+      { id: "plus", label: "Ajouts au niveau Simple", type: "sel", def: "aucun", si: (p) => p.niveau === "simple", options: [["aucun", "Rien de plus (montage du guide)"], ["rtc", "+ horloge DS3231 : repas à l'heure même sans Internet"], ["complet", "+ horloge, détecteur de passage du chat et alertes sur le téléphone"]] },
+      { id: "rfid", label: "Identification des animaux", type: "sel", def: "medaille", si: (p) => p.niveau === "pro", options: [["medaille", "Médaille 125 kHz au collier (RDM6300)"], ["puce", "Puce d'identification déjà implantée (lecteur 134,2 kHz FDX-B)"]] },
+      { id: "animal", label: "Animal", type: "sel", def: "chat", options: [["chat", "Chat"], ["chien", "Chien"]] },
+      { id: "poids", label: "Poids de l'animal", unit: "kg", type: "num", def: 4, min: 1, max: 60, step: 0.5 },
+      { id: "activite", label: "Mode de vie", type: "sel", def: "sterilise", options: [["sterilise", "Stérilisé / d'intérieur"], ["normal", "Normal"], ["actif", "Très actif / jeune"]] },
+      { id: "kcal", label: "Énergie des croquettes (sur le paquet)", unit: "kcal / 100 g", type: "num", def: 370, min: 250, max: 500 },
+      { id: "repas", label: "Repas par jour", type: "num", def: 3, min: 1, max: 6 },
+      { id: "hres", label: "Hauteur du réservoir (capteur → fond)", unit: "mm", type: "num", def: 300, min: 150, max: 700 },
+    ],
+    niveaux: [["simple", "Simple"], ["base", "Base"], ["confort", "Confort"], ["pro", "Pro"]],
+    compare: [
+      ["Carte", "ESP32 (heure par Internet)", "Arduino Nano + horloge DS3231", "ESP32 (heure par Internet)", "ESP32 + horloge DS3231 de secours"],
+      ["Portion", "tours de vis × grammes par tour (calibré sur la page web)", "pesée par la balance, vis qui apprend ses g/tour", "idem", "une portion par animal"],
+      ["Repas", "jusqu'à 6, réglés sur le téléphone", "horaires fixés dans le programme", "jusqu'à 6, réglés sur le téléphone", "idem, servis quand l'animal se présente"],
+      ["Sécurités", "anti-bourrage (petit recul tous les 2 tours), portion maxi, Wi-Fi de secours", "pas de remplissage d'une gamelle pleine, déblocage de la vis, bonus 1×/jour", "idem", "idem + fonctionne sans courant (batterie)"],
+      ["Suivi", "12 derniers repas sur la page web", "écran : mangé / servi du jour", "+ historique 7 jours sur le téléphone", "idem, par animal"],
+      ["Alertes", "— (ne voit ni réservoir vide ni vis bloquée)", "voyant", "téléphone : réservoir bas, vis bloquée, ne mange pas depuis 24 h", "+ coupure de courant"],
+    ],
+    evolution: "Même mécanique à tous les niveaux. Simple → Confort : ajouter la cellule de charge + HX711 sous la gamelle, le laser du réservoir et l'écran, téléverser le programme Confort (portions pesées, alertes). Base → Confort : remplacer le Nano par l'ESP32 (la plaque prévoit sa place). Confort → Pro : ajouter le lecteur RFID sous la gamelle, le module de secours et sa batterie, puis passer PRO à 1.",
+    build(p) {
+      if (p.niveau === "simple") return croqSimple(p);
+      const esp = p.niveau !== "base", pro = p.niveau === "pro", V = esp ? "3V3" : "+5V", pin = (n, g) => esp ? "GPIO " + g : n, rt = ration(p), MC = mecaCroq(p), puce = pro && p.rfid === "puce";
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "hx", k: "hx711", side: "L", titre: "HX711 (balance)", pins: [["VCC", V], ["GND", "GND"], ["DT", null], ["SCK", null], ["E+ E− A+ A− ← cellule", "CELL"]] });
+      fils.push({ a: "hx.DT", b: "mcu." + pin("D6", 32), t: "DATA" }, { a: "hx.SCK", b: "mcu." + pin("D7", 33), t: "DATA" });
+      blocs.push({ id: "las", k: "vl53", side: "L", titre: "Laser VL53L0X (réservoir)", pins: [["VIN", V], ["GND", "GND"], ["SDA", null], ["SCL", null]] });
+      fils.push({ a: "las.SDA", b: "mcu." + pin("A4", 21), t: "I2C" }, { a: "las.SCL", b: "mcu." + pin("A5", 22), t: "I2C" });
+      if (!esp || pro) { blocs.push({ id: "rtc", k: "rtc", side: "L", titre: "Horloge DS3231", pins: [["VCC", V], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "rtc.SDA", b: "mcu." + pin("A4", 21), t: "I2C" }, { a: "rtc.SCL", b: "mcu." + pin("A5", 22), t: "I2C" }); }
+      if (pro) { blocs.push({ id: "rf", k: puce ? "fdxb" : "rdm6300", side: "L", titre: puce ? "Lecteur de puce 134,2 kHz FDX-B" : "Lecteur RFID RDM6300", pins: [["+5V", "+5V"], ["GND", "GND"], ["TX → pont 1 k / 2 k", null], ["ANT ← antenne (sous la gamelle)", null]] }); fils.push({ a: "rf.TX → pont 1 k / 2 k", b: "mcu.GPIO 16", t: "DATA", lab: "9600 bauds" });
+        blocs.push({ id: "sec", titre: "Présence secteur (pont 47 k / 10 k)", side: "L", pins: [["entrée ← 12 V adaptateur", "+12V"], ["sortie", null], ["bas du pont", "GND"]] }); fils.push({ a: "sec.sortie", b: "mcu.GPIO 35", t: "AN" }); }
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton façade", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu." + pin("D8", 14), t: "ON", lab: "pull-up interne" });
+      blocs.push({ id: "drv", k: "tmc", side: "R", titre: "Driver TMC2209", pins: [["STEP", null], ["DIR", null], ["EN", null], ["VIO", V], ["GND", "GND"], ["VM (100 µF)", "+12V"], ["M1A M1B M2A M2B → moteur", null], ["MS1 MS2 : 8 micro-pas", null]] });
+      fils.push({ a: "drv.STEP", b: "mcu." + pin("D3", 25), t: "PWM" }, { a: "drv.DIR", b: "mcu." + pin("D4", 26), t: "ON" }, { a: "drv.EN", b: "mcu." + pin("D5", 27), t: "ON", lab: "bas = moteur alimenté" });
+      blocs.push({ id: "oled", k: "oled", side: "R", titre: "Écran OLED I2C (façade)", pins: [["VCC", V], ["GND", "GND"], ["SDA", null], ["SCL", null]] });
+      fils.push({ a: "oled.SDA", b: "mcu." + pin("A4", 21), t: "I2C" }, { a: "oled.SCL", b: "mcu." + pin("A5", 22), t: "I2C" });
+      blocs.push({ id: "led", k: "led", side: "R", titre: "Voyant (réservoir bas, défaut)", pins: [["anode (330 Ω en série)", null], ["cathode", "GND"]] }); fils.push({ a: "led.anode (330 Ω en série)", b: "mcu." + pin("D9", 13), t: "ON" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" }, { id: "mot", k: "nema17" }, { id: "cel", k: "cellule" });
+      if (pro) blocs.push({ id: "ups", k: "ups" });
+      runs.push({ a: "Moteur → driver", L: 0.4, ref: "câble 4 fils du moteur (fourni), connecteur JST-XH", note: "Bobine A sur M1A/M1B, bobine B sur M2A/M2B (au multimètre : quelques ohms entre les fils d'une même bobine). Ne jamais débrancher le moteur sous tension : le driver grille." });
+      runs.push({ a: "Cellule de charge → HX711", L: 0.3, ref: "4 fils de la cellule (fournis), torsadés", note: "Rouge E+, noir E−, blanc A−, vert A+ (si le poids est négatif : inverser A+ et A−)." });
+      runs.push({ a: "Laser (haut du réservoir) → carte", L: p.hres / 1000 + 0.3, ref: "câble 4 fils 0,14 mm² torsadé (SDA avec GND, SCL avec GND)", note: p.hres > 500 ? "Bus I2C long : résistances de tirage 4,7 kΩ sur SDA et SCL." : "Capteur collé sous le couvercle côté charnière, visant le fond de la trémie." });
+      runs.push({ a: "Écran, bouton, voyant (façade)", L: 0.25, ref: "nappe 6 fils + connecteurs Dupont", note: "Écran derrière une fenêtre en plexiglas de la façade du socle." });
+      if (pro) runs.push(puce ? { a: "Bobine du lecteur 134,2 kHz (autour de l'entrée de la gamelle)", L: 0.4, ref: "fils de la bobine (fournis), torsadés", note: "La puce implantée se lit à 3–8 cm seulement : bobine autour d'un petit tunnel ou d'un arceau devant la gamelle, là où passe la tête (la puce est entre les omoplates ou dans le cou). Loin du moteur." } : { a: "Antenne RFID (sous le plateau de la gamelle)", L: 0.3, ref: "fils de l'antenne (fournis)", note: "Antenne à plat sous le plateau, à plus de 5 cm du moteur (il perturbe la lecture). Médailles 125 kHz EM4100." });
+      extra.push(["Résistances 330 Ω" + (pro ? ", 1 kΩ, 2 kΩ, 10 kΩ, 47 kΩ" : "") + ", condensateur 100 µF 25 V (driver)", 1, 1, "assortiment", "RS, Conrad"]);
+      if (pro && !puce) extra.push(["Médailles RFID 125 kHz EM4100 (collier)", 2, 2, "médaille EM4100 étanche", "Conrad, AZ-Delivery"]);
+      MC.extra.forEach((x) => extra.push(x));
+      const off = 0;
+      let code = esp ? CODE_CROQ_ESP.replace("#define PRO 0", "#define PRO " + (pro ? 1 : 0)) : CODE_CROQ_BASE;
+      if (puce) code = repl(code, [["String lireTag() {   // trame RDM6300 : 0x02 + 10 caractères hexa + 2 de contrôle + 0x03\n  static char b[14]; static int n = 0;\n  while (Serial2.available()) { int c = Serial2.read(); if (c == 0x02) n = 0; else if (c == 0x03 && n == 12) { b[10] = 0; n = 0; return String(b); } else if (n < 13) b[n++] = (char)c; }",
+        "String lireTag() {   // trame FDX-B du module 134,2 kHz (WL-134) : 0x02 + 10 hexa (numéro) + 4 hexa (pays) + … + 0x03 ; on garde numéro + pays\n  static char b[34]; static int n = 0;\n  while (Serial2.available()) { int c = Serial2.read(); if (c == 0x02) n = 0; else if (c == 0x03) { bool ok = n >= 26; b[14] = 0; n = 0; if (ok) return String(b); } else if (n < 33) b[n++] = (char)c; }"]]);
+      const nr = Math.min(6, Math.max(1, Math.round(p.repas))), H = [[7, 30], [19, 0], [12, 30], [16, 0], [22, 0], [10, 0]], hs = H.slice(0, nr).sort((a, b) => a[0] * 60 + a[1] - b[0] * 60 - b[1]);
+      code = code.replace("const int HAUTEUR_RESERVOIR_MM = 300;", "const int HAUTEUR_RESERVOIR_MM = " + Math.round(p.hres) + ";");
+      if (esp) code = code.replace("int nbRepas = 2, repas[6] = { 7 * 60 + 30, 19 * 60, 12 * 60, 0, 0, 0 };", "int nbRepas = " + nr + ", repas[6] = { " + hs.map((x) => x[0] + " * 60 + " + x[1]).concat([0, 0, 0, 0, 0, 0]).slice(0, 6).join(", ") + " };").replace("float portion = 30.0;", "float portion = " + rt.portion + ".0;").replace("float portionA = 30.0, portionB = 30.0;", "float portionA = " + rt.portion + ".0, portionB = " + rt.portion + ".0;");
+      else code = code.replace("const int NB_REPAS = 2;", "const int NB_REPAS = " + nr + ";").replace("const int REPAS[6][2] = { {7, 30}, {19, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0} };", "const int REPAS[6][2] = { " + hs.map((x) => "{" + x[0] + ", " + x[1] + "}").concat(Array(6).fill("{0, 0}")).slice(0, 6).join(", ") + " };").replace("const float PORTION_G = 30.0;", "const float PORTION_G = " + rt.portion + ".0;");
+      const conception = [
+        `Ration calculée pour un ${p.animal} de ${p.poids} kg (${{ sterilise: "stérilisé / d'intérieur", normal: "mode de vie normal", actif: "très actif" }[p.activite]}) : ≈ ${rt.kcal} kcal par jour, soit ${rt.g} g de croquettes à ${p.kcal} kcal / 100 g, en ${nr} repas de ${rt.portion} g. Vérifier avec la ration indiquée sur le paquet, et en parler au vétérinaire si l'animal doit maigrir ou grossir.`,
+        "Vis sans fin plutôt que trappe : une trappe se coince avec une croquette dans le joint et vide parfois tout le réservoir ; la vis dose par petites quantités et ne peut pas « tout lâcher ».",
+        "La portion est PESÉE par la balance sous la gamelle, pas comptée en tours : les croquettes changent de taille d'une marque à l'autre. La vis apprend à chaque repas combien de grammes elle donne par tour.",
+        "Si la gamelle contient encore plus de 80 % de la portion, rien n'est ajouté (l'animal n'a pas mangé : pas d'empilement ni de croquettes rances) ; sinon elle est seulement complétée.",
+        "Croquette coincée : si le poids ne monte plus pendant un tour, demi-tour en arrière puis on réessaie (3 fois), sinon défaut « vis bloquée » ou « réservoir vide » selon le niveau mesuré par le laser.",
+        "Moteur piloté par un TMC2209 en mode silencieux et coupé entre deux repas : pas de bruit qui effraie l'animal, pas d'échauffement.",
+        "Bouton : un appui donne une demi-portion, une seule fois par jour (les enfants ne peuvent pas suralimenter l'animal) ; appui long = tare de la gamelle vide.",
+        "Alimentation par un bloc secteur 12 V certifié : aucun 230 V dans le meuble, rien de dangereux si l'animal mordille un câble à l'arrière (câble protégé par une gaine).",
+        !esp ? "Horloge DS3231 à pile : l'heure des repas est gardée même après une coupure de courant." : "Heure par Internet ; sans box, l'ESP32 crée son propre Wi-Fi (192.168.4.1) pour régler les repas.",
+      ];
+      if (esp) conception.push("Alerte « ne mange pas depuis 24 h » : la gamelle n'a pas baissé, c'est souvent le premier signe qu'un chat est malade.");
+      conception.splice(1, 0, MC.conception);
+      if (pro && puce) conception.push("Identification par la puce que l'animal porte déjà (norme ISO 11784/11785, 134,2 kHz) : pas de médaille à perdre. Portée courte (3–8 cm) : la bobine entoure l'entrée de la gamelle.");
+      if (pro) conception.push("Deux animaux : chaque " + (puce ? "puce" : "médaille RFID") + " est associée à une portion ; la portion d'un animal est servie quand il se présente (son identifiant est lu à la gamelle). Pour empêcher l'autre de finir la gamelle, une trappe motorisée peut être ajoutée (évolution).", "Module de secours et batterie 12 V : les repas continuent pendant une coupure (plusieurs jours avec 1,3 Ah, le moteur ne consomme que pendant les repas) ; alerte de coupure sur le téléphone.");
+      const montage = [
+        ...MC.montage,
+        "Visser la cellule de charge entre le plancher (côté fixe) et le plateau de la gamelle (côté flèche), avec deux cales : la barre doit pouvoir fléchir.",
+        "Fixer les modules sur la plaque de contreplaqué avec les entretoises (implantation ci-dessus), plaque vissée au fond du socle, côté dos.",
+        "Câbler l'alimentation : jack → interrupteur → fusible → bornier +12 V" + (pro ? " (par le module de secours)" : "") + " ; régler le convertisseur à 5,1 V AVANT de brancher la carte.",
+        "Driver TMC2209 : condensateur 100 µF au plus près de VM/GND ; régler le courant (Vref ≈ 1,0 V pour 1 A) au multimètre, moteur débranché, carte alimentée.",
+        "Câbler les signaux broche par broche (schéma), puis le moteur (toujours hors tension), la cellule, le laser sous le couvercle, écran / bouton / voyant en façade.",
+        "Téléverser le programme (ration et horaires déjà calculés), puis étalonner la balance (essais ci-dessous) et reporter CAL_BALANCE.",
+      ];
+      const essais = [
+        ["Sortie du convertisseur, avant de brancher la carte", "5,05 à 5,15 V"], ["Vref du TMC2209 (moteur débranché)", "≈ 1,0 V (courant moteur 1 A)"],
+        ["Démarrage gamelle vide posée", "gamelle 0 g ± 1 g"], ["Poser un objet de poids connu (paquet de 500 g, pièce de 2 € = 8,5 g)", "même poids ± 2 % ; sinon ajuster CAL_BALANCE (nouveau = ancien × affiché / réel)"],
+        ["Réservoir vide puis plein", "niveau 0 % puis 90–100 %"], ["Appui court sur le bouton", "demi-portion servie, la vis s'arrête au bon poids"],
+        ["Bloquer la vis à la main (croquette coincée) pendant une distribution", "demi-tours en arrière, puis « VIS BLOQUÉE » et voyant clignotant au 4e essai"],
+        ["Gamelle encore pleine à l'heure d'un repas", "rien n'est ajouté (« Gamelle encore pleine »)"],
+      ];
+      if (esp) essais.push(["Page web : « Donner une portion maintenant »", "portion servie ; historique et poids à jour"], ["Réservoir sous 15 %", "alerte sur le téléphone (appli ntfy)"]);
+      if (pro) essais.push(["Présenter chaque médaille près de la gamelle, puis « associer la dernière lue »", "la médaille s'affiche sur la page, chaque animal a sa portion"], ["Débrancher le bloc secteur", "le distributeur continue sur batterie, alerte « coupure de courant »"]);
+      return { boitier: "meuble", plaqueL: 190, blocs, fils, runs, extra, w12: 8, conception, montage, essais, code, horsTotal: "électronique ; le meuble est chiffré dans sa fiche",
+        biblio: ["HX711 (Bogdan Necula)", "VL53L0X (Pololu)", "Adafruit SSD1306", "Adafruit GFX Library"].concat(!esp ? ["RTClib (Adafruit)"] : []),
+        implant: [MC.implant, "Plaque au fond du socle, côté dos, loin du plateau de la balance (les vibrations du moteur faussent la pesée pendant la distribution : le programme attend 0,3 s avant de peser).", "Trous d'aération dans le dos du socle (le convertisseur et le driver tiédissent).", "Câbles fixés au meuble par des serre-câbles : rien ne doit pendre près de la vis."],
+        chaine: (r) => [[{ t: "Prise 230 V\n(bloc secteur certifié)", c: "#8b5a2b" }, { t: r.alim[0].split(" certifié")[0].replace("Bloc secteur ", "Bloc ") + "\njack 5,5 × 2,1", c: "#d62828" }, { t: "Interrupteur\n+ fusible " + fr(r.fus12, 2) + " A", c: "#d62828" }].concat(pro ? [{ t: "Module de secours\n+ batterie 12 V", c: "#d62828" }] : []).concat([{ t: "+12 V\ndriver du moteur", c: "#d62828" }, { t: "Convertisseur 5 V\n" + (esp ? "ESP32 → 3,3 V capteurs" : "Nano, balance, capteurs"), c: "#f08c00" }])],
+        alertes: ["Le distributeur ne remplace pas la surveillance : vérifier chaque jour que l'animal mange et boit (l'eau n'est pas gérée ici) ; ne pas partir plus de 48 h en comptant sur lui seul.", "Croquettes uniquement (pas de pâtée : elle colle dans la vis et tourne)."].concat(MC.alertes) };
+    },
+  };
+  if (G.ELEC && !G.ELEC.some((x) => x.id === "e_distributeur_croquettes")) G.ELEC.push({ id: "e_distributeur_croquettes", titre: "Distributeur de croquettes automatique (balance, vis sans fin)", carte: "Arduino Nano ou ESP32", niveau: "Intermédiaire", liens: ["distributeur_croquettes"],
+    resume: "Repas à heure fixe, portion pesée par une balance sous la gamelle, vis sans fin silencieuse qui se débloque seule, niveau du réservoir par laser ; ration calculée selon l'animal. Simple (guide de Vincent) : ESP32 + moteur pas à pas, dosage au tour de vis, page web à 6 repas ; mécanique au choix : meuble, tour en bois + vis imprimée dans un tube PVC, ou distributeur de céréales. Confort : réglages et alertes sur le téléphone ; Pro : deux animaux reconnus par leur médaille ou leur puce sous-cutanée.",
+    materiel: [["Voir la réalisation clé en main", 1, 0]], cablage: [], biblio: [], code: CODE_CROQ_BASE, etapes: [] });
+  const CODE_RECUP_ESP = String.raw`// Pompe d'eau de pluie automatique — NIVEAU CONFORT / PRO (ESP32) — Atelier Créateur (Oodadou)
+// Confort : toutes les sécurités du niveau Base (cuve vide, réservoir plein, marche trop longue, pompe désamorcée,
+//           pause anti-court-cycle) + niveau de la cuve en litres (ultrasons), page web, statistiques, alertes téléphone.
+// Pro     : + appoint automatique par l'eau de ville quand la cuve est vide (électrovanne, disconnecteur obligatoire),
+//           + protection gel du local de la pompe (alerte et arrêt sous 2 °C).
+#include <WiFi.h>
+#include <WebServer.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <time.h>
+
+#define PRO 0
+const char* WIFI_NOM = "MaBox";
+const char* WIFI_MDP = "motdepasse";
+const char* NTFY_SUJET = "pluie-maison-q4m8";
+// ---------- broches ----------
+const int PIN_DEBIT = 27;        // débitmètre (pont 10 kΩ / 20 kΩ)
+const int PIN_CUVE_BAS = 33, PIN_RES_BAS = 32, PIN_RES_HAUT = 25;   // flotteurs vers GND
+const int PIN_POMPE = 26;        // module MOSFET (pompe 12 V) ou relais statique (contacteur 230 V)
+const int PIN_BOUTON = 14, PIN_LED = 13;
+const int PIN_TRIG = 18, PIN_ECHO = 19;   // JSN-SR04T (ECHO via pont 10 kΩ / 20 kΩ)
+const int PIN_VILLE = 23;        // Pro : relais statique -> électrovanne eau de ville
+const int PIN_DS18 = 4;          // Pro : sonde de température du local
+// ---------- réglages (calculés par l'appli) ----------
+const float IMP_PAR_L = 450.0;
+const unsigned long MARCHE_MAX = 900000UL, PAUSE_MIN = 120000UL, AMORCAGE = 30000UL, FORCE = 120000UL;
+const float DEBIT_MIN = 1.0;
+const int CUVE_LITRES = 1000, CUVE_HAUTEUR_MM = 1100, CAPTEUR_AU_PLEIN_MM = 250;   // capteur à 25 cm au-dessus de l'eau quand la cuve est pleine
+const float PRIX_EAU_M3 = 4.3;   // €/m³ (eau + assainissement) : pour les économies affichées
+
+volatile unsigned long impulsions = 0;
+void IRAM_ATTR compte() { impulsions++; }
+enum Etat { ARRET, MARCHE, DEFAUT, VILLE };
+Etat etat = ARRET; String raison = "", dernierDefaut = "";
+unsigned long tDebut = 0, tArret = 0, tMesure = 0, impPrec = 0, tAlerte[6] = {0};
+bool force = false; float debit = 0, litresTotal = 0, litresVille = 0, tLocal = 20; int cuvePct = -1, cuveL = -1;
+float jour[7] = {0}; int jourCourant = -1;
+WebServer web(80); Preferences pref; OneWire ow(PIN_DS18); DallasTemperature ds(&ow);
+
+void ntfy(int k, const String& titre, const String& msg) {
+  if (WiFi.status() != WL_CONNECTED || (tAlerte[k] && millis() - tAlerte[k] < 6UL * 3600000UL)) return;
+  tAlerte[k] = millis(); HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", titre); h.addHeader("Tags", "droplet"); h.POST(msg); h.end();
+}
+bool cuveOK() { return digitalRead(PIN_CUVE_BAS) == LOW; }
+bool reservoirBas() { return digitalRead(PIN_RES_BAS) == HIGH; }
+bool reservoirPlein() { return digitalRead(PIN_RES_HAUT) == LOW; }
+void pompe(bool on) { digitalWrite(PIN_POMPE, on ? HIGH : LOW); }
+void ville(bool on) { digitalWrite(PIN_VILLE, on ? HIGH : LOW); }
+void demarre(bool f) { force = f; etat = MARCHE; tDebut = millis(); pompe(true); }
+void arrete(const String& r) { pompe(false); ville(false); etat = ARRET; tArret = millis(); raison = r; }
+void defaut(const String& r) { pompe(false); ville(false); etat = DEFAUT; raison = r; dernierDefaut = r; ntfy(0, "Pompe eau de pluie : defaut", r); }
+int mesureCuve() {
+  digitalWrite(PIN_TRIG, LOW); delayMicroseconds(5); digitalWrite(PIN_TRIG, HIGH); delayMicroseconds(20); digitalWrite(PIN_TRIG, LOW);
+  unsigned long d = pulseIn(PIN_ECHO, HIGH, 30000UL); if (!d) return -1;
+  long mm = d * 343L / 2000L, eau = CUVE_HAUTEUR_MM - (mm - CAPTEUR_AU_PLEIN_MM);
+  return constrain(eau * 100L / CUVE_HAUTEUR_MM, 0L, 100L);
+}
+void page() {
+  String s = "<!doctype html><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=20><title>Eau de pluie</title><body style='font-family:sans-serif;max-width:480px;margin:auto;padding:10px'><h2>Eau de pluie</h2>";
+  const char* E[] = {"arrêt", "POMPE EN MARCHE", "DÉFAUT", "APPOINT EAU DE VILLE"};
+  s += "<table style='width:100%;font-size:18px'><tr><td>État</td><td><b>" + String(E[etat]) + "</b> " + raison + "</td></tr>";
+  s += "<tr><td>Cuve</td><td><b>" + (cuvePct < 0 ? String("?") : String(cuvePct) + " % ≈ " + String(cuveL) + " L") + "</b></td></tr>";
+  s += "<tr><td>Réservoir</td><td>" + String(reservoirPlein() ? "plein" : reservoirBas() ? "bas" : "entre deux") + "</td></tr><tr><td>Débit</td><td>" + String(debit, 1) + " L/min</td></tr>";
+  s += "<tr><td>Eau de pluie utilisée</td><td>" + String(litresTotal / 1000.0, 2) + " m³ ≈ " + String(litresTotal / 1000.0 * PRIX_EAU_M3, 0) + " € économisés</td></tr>";
+#if PRO
+  s += "<tr><td>Appoint eau de ville</td><td>" + String(litresVille / 1000.0, 2) + " m³</td></tr><tr><td>Local de la pompe</td><td>" + String(tLocal, 1) + " °C</td></tr>";
+#endif
+  s += "</table><svg viewBox='0 0 280 90' style='width:100%'>"; float mx = 1; for (int i = 0; i < 7; i++) mx = max(mx, jour[i]);
+  for (int i = 0; i < 7; i++) { int hh = (int)(jour[i] / mx * 70); s += "<rect x='" + String(i * 40 + 5) + "' y='" + String(80 - hh) + "' width='30' height='" + String(hh) + "' fill='#1c7ed6'/><text x='" + String(i * 40 + 20) + "' y='" + String(76 - hh) + "' font-size='9' text-anchor='middle'>" + String(jour[i], 0) + "</text>"; }
+  s += "</svg><small>litres pompés, 7 derniers jours</small><p><a href=/force>Marche forcée 2 min</a> · <a href=/stop>Arrêt</a> · <a href=/acquitter>Acquitter le défaut</a></p>";
+  if (dernierDefaut.length()) s += "<p style='color:#a00'>Dernier défaut : " + dernierDefaut + "</p>";
+  web.send(200, "text/html; charset=utf-8", s + "</body>");
+}
+void retour() { web.sendHeader("Location", "/"); web.send(303); }
+
+void setup() {
+  pinMode(PIN_POMPE, OUTPUT); pompe(false); pinMode(PIN_VILLE, OUTPUT); ville(false);
+  pinMode(PIN_CUVE_BAS, INPUT_PULLUP); pinMode(PIN_RES_BAS, INPUT_PULLUP); pinMode(PIN_RES_HAUT, INPUT_PULLUP);
+  pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_LED, OUTPUT); pinMode(PIN_TRIG, OUTPUT); pinMode(PIN_ECHO, INPUT);
+  pinMode(PIN_DEBIT, INPUT); attachInterrupt(digitalPinToInterrupt(PIN_DEBIT), compte, FALLING);
+  Serial.begin(115200); ds.begin();
+  pref.begin("pluie", false); litresTotal = pref.getFloat("lt", 0); litresVille = pref.getFloat("lv", 0);
+  WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(WIFI_NOM, WIFI_MDP);
+  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) { WiFi.mode(WIFI_AP); WiFi.softAP("EauDePluie", "pluie2024"); }
+  configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org");
+  web.on("/", page); web.on("/force", []() { if (etat != DEFAUT && cuveOK() && !reservoirPlein()) demarre(true); retour(); });
+  web.on("/stop", []() { arrete("arrêt à distance"); retour(); }); web.on("/acquitter", []() { if (etat == DEFAUT) { etat = ARRET; tArret = millis(); raison = ""; } retour(); });
+  web.begin(); tArret = millis() - PAUSE_MIN;
+}
+
+void loop() {
+  web.handleClient();
+  unsigned long t = millis();
+  if (t - tMesure >= 5000) {
+    noInterrupts(); unsigned long imp = impulsions; interrupts();
+    float l = (imp - impPrec) / IMP_PAR_L; impPrec = imp; debit = l * 60000.0 / (t - tMesure); tMesure = t;
+    if (etat == MARCHE) { litresTotal += l; jour[6] += l; } else if (etat == VILLE) litresVille += l;
+    int p = mesureCuve(); if (p >= 0) { cuvePct = p; cuveL = (long)p * CUVE_LITRES / 100; }
+    if (cuvePct >= 0 && cuvePct < 10) ntfy(1, "Cuve de pluie presque vide", "Reste environ " + String(cuveL) + " L.");
+    struct tm tm; if (getLocalTime(&tm, 10) && tm.tm_yday != jourCourant) { if (jourCourant >= 0) { for (int i = 0; i < 6; i++) jour[i] = jour[i + 1]; jour[6] = 0; pref.putFloat("lt", litresTotal); pref.putFloat("lv", litresVille); } jourCourant = tm.tm_yday; }
+#if PRO
+    ds.requestTemperatures(); float tl = ds.getTempCByIndex(0); if (tl > -100) tLocal = tl;
+    if (tLocal < 2) { if (etat == MARCHE) arrete("gel"); ntfy(2, "Risque de gel", "Local de la pompe a " + String(tLocal, 1) + " C : proteger ou vidanger la pompe."); }
+#endif
+  }
+  static bool avant = HIGH; bool bt = digitalRead(PIN_BOUTON), b = (avant == HIGH && bt == LOW); avant = bt; if (b) delay(30);
+  switch (etat) {
+    case ARRET:
+      digitalWrite(PIN_LED, LOW);
+#if PRO
+      if (tLocal < 2) break;
+      if (!cuveOK() && reservoirBas() && !reservoirPlein()) { etat = VILLE; tDebut = t; ville(true); raison = "cuve vide"; ntfy(3, "Appoint eau de ville", "La cuve de pluie est vide : le reservoir est rempli par l'eau de ville."); break; }
+#endif
+      if (b && cuveOK() && !reservoirPlein()) demarre(true);
+      else if (cuveOK() && reservoirBas() && !reservoirPlein() && t - tArret > PAUSE_MIN) demarre(false);
+      break;
+    case MARCHE:
+      digitalWrite(PIN_LED, HIGH);
+      if (!cuveOK()) arrete("cuve vide");
+      else if (reservoirPlein()) arrete("réservoir plein");
+      else if (b) arrete("bouton");
+      else if (force && t - tDebut > FORCE) arrete("fin de marche forcée");
+      else if (t - tDebut > MARCHE_MAX) defaut("marche trop longue : fuite ou flotteur bloqué ?");
+      else if (t - tDebut > AMORCAGE && debit < DEBIT_MIN) defaut("pas de débit : pompe désamorcée, crépine ou tuyau bouché ?");
+      break;
+    case VILLE:
+      digitalWrite(PIN_LED, (t / 1000) % 2);
+      if (reservoirPlein() || cuveOK() || t - tDebut > MARCHE_MAX) { ville(false); etat = ARRET; tArret = t; raison = cuveOK() ? "la pluie est revenue" : "réservoir plein"; }
+      break;
+    case DEFAUT:
+      digitalWrite(PIN_LED, (t / 300) % 2);
+      if (b) { etat = ARRET; tArret = t; raison = ""; }
+      break;
+  }
+}
+`;
+  // =====================================================================================================
+  // outils communs aux montages d'eau
+  const codeDe = (id) => ((G.ELEC || []).find((x) => x.id === id) || {}).code || "";
+  const repl = (code, pairs) => pairs.reduce((c, [a, b]) => { if (!c.includes(a)) throw new Error("ancre absente : " + a.slice(0, 50)); return c.replace(a, b); }, code);
+  const fil24 = (L, n, U, I) => { const S = [0.5, 0.8, 1, 1.5, 2.5].find((x) => 2 * L * I * 0.0175 / x <= 0.1 * U) || 2.5; return { S, ch: 2 * L * I * 0.0175 / S / U * 100 }; };
+  const GPIO_Z = [25, 26, 27, 14, 16, 17];
+
+  // =====================================================================================================
+  // Arrosage automatique (Base : 1 sortie selon le sol ; Confort : zones + programme au téléphone ; Pro : météo, débit, alertes)
+  KITS.e_arrosage = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "confort", options: [["base", "Base — Nano, arrose quand le sol est sec"], ["confort", "Confort — ESP32, zones et programme au téléphone"], ["pro", "Pro — + météo, débitmètre, alertes"]] },
+      { id: "source", label: "Arrivée d'eau", type: "sel", def: "pompe12", options: [["pompe12", "Pompe 12 V dans la cuve"], ["pompe230", "Pompe 230 V (surface ou immergée)"], ["reseau", "Réseau ou gravité (électrovannes seules)"]] },
+      { id: "vannes", label: "Électrovannes", type: "sel", def: "24", options: [["24", "24 V CA (standard arrosage)"], ["12", "12 V CC"]], si: (p) => p.niveau !== "base" || p.source === "reseau" },
+      { id: "zones", label: "Nombre de zones", type: "num", def: 4, min: 1, max: 6, si: (p) => p.niveau !== "base" },
+      { id: "wpompe", label: "Puissance de la pompe", unit: "W", type: "num", def: 40, min: 5, max: 1500, si: (p) => p.source !== "reseau" },
+      { id: "sol", label: "Capteur d'humidité du sol", type: "sel", def: "oui", options: [["oui", "Oui"], ["non", "Non"]], si: (p) => p.niveau !== "base" },
+      { id: "dV", label: "Câble coffret → électrovannes", unit: "m", type: "num", def: 15, min: 1, max: 150 },
+      { id: "dC", label: "Câble coffret → capteurs (sol, pluie)", unit: "m", type: "num", def: 10, min: 1, max: 50 },
+      { id: "dP", label: "Câble coffret → pompe / cuve", unit: "m", type: "num", def: 5, min: 1, max: 50 },
+      { id: "place", label: "Coffret : prévoir la place pour évoluer", type: "sel", def: "oui", options: [["oui", "Oui : taille du niveau Pro"], ["non", "Non : juste ce niveau"]] },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"], ["pro", "Pro"]],
+    compare: [
+      ["Carte", "Arduino Nano", "ESP32 (Wi-Fi)", "ESP32 (Wi-Fi)"],
+      ["Zones", "1 sortie (pompe ou vanne)", "1 à 6 électrovannes + pompe", "1 à 6 électrovannes + pompe"],
+      ["Quand arroser", "dès que le sol est sec (pauses de 30 min)", "programme horaire et jours, sauté s'il pleut ou si le sol est humide", "idem, durées ajustées à la chaleur de la veille"],
+      ["Sécurités", "cuve vide", "cuve vide, pause pluie 48 h", "+ arrêt si rien ne coule, alerte fuite (eau qui coule vanne fermée)"],
+      ["Suivi", "moniteur série", "page web, journal", "+ litres par jour, total, alertes téléphone"],
+    ],
+    evolution: "Base → Confort : l'ESP32 et le module de relais remplacent le Nano et sa sortie (même coffret, mêmes capteurs). Confort → Pro : ajouter la sonde d'air à l'ombre et le débitmètre ; le programme est le même avec les fonctions Pro activées.",
+    build(p) {
+      const esp = p.niveau !== "base", pro = p.niveau === "pro", nz = esp ? Math.max(1, Math.min(6, Math.round(p.zones))) : 1, pompe = p.source !== "reseau", v24 = p.vannes === "24" && (esp || !pompe), sol = !esp || p.sol === "oui";
+      const blocs = [], fils = [], runs = [], extra = [], railAvant = [], V = esp ? "3V3" : "+5V", pin = (n, g) => esp ? "GPIO " + g : n;
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      if (sol) { blocs.push({ id: "sol", k: "solcap", side: "L", titre: "Capteur d'humidité du sol", pins: [["VCC", V], ["GND", "GND"], ["AOUT", null]] }); fils.push({ a: "sol.AOUT", b: "mcu." + pin("A0", 34), t: "AN" }); runs.push({ a: "Capteur d'humidité du sol", court: "sol", t: "sig", L: p.dC }); }
+      if (pompe) { blocs.push({ id: "flo", k: "flotteur", side: "L", titre: "Flotteur bas de la cuve", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "flo.contact 1", b: "mcu." + pin("D4", 33), t: "ON", lab: "fermé = eau" }); runs.push({ a: "Flotteur de la cuve", court: "flotteur", t: "sig", L: p.dP }); }
+      if (esp) { blocs.push({ id: "plu", k: "pluvio", side: "L", titre: "Capteur de pluie (contact sec)", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "plu.contact 1", b: "mcu.GPIO 32", t: "ON", lab: "ouvert = pluie" }); runs.push({ a: "Capteur de pluie (toit, à découvert)", court: "pluie", t: "sig", L: p.dC }); }
+      if (pro) { blocs.push({ id: "ds", k: "ds18", side: "L", titre: "Sonde d'air DS18B20 (à l'ombre)", pins: [["rouge", V], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers 3V3)", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers 3V3)", b: "mcu.GPIO 4", t: "DATA" });
+        blocs.push({ id: "deb", k: "debit", side: "L", titre: "Débitmètre YF-B5 (départ)", pins: [["rouge", "+5V"], ["noir", "GND"], ["jaune → pont 10 k / 20 k", null]] }); fils.push({ a: "deb.jaune → pont 10 k / 20 k", b: "mcu.GPIO 35", t: "DATA", lab: "impulsions" });
+        runs.push({ a: "Sonde d'air + débitmètre", court: "air/débit", t: "ds", L: p.dP }); }
+      // sorties
+      let relaisActifBas = false;
+      if (esp) {
+        const nCan = nz + (pompe ? 1 : 0), mod = nCan <= 4 ? "relais4" : "relais8";
+        const pins = [["VCC (optocoupleurs)", "3V3"], ["JD-VCC (bobines)", "+5V"], ["GND", "GND"]];
+        for (let i = 0; i < nz; i++) { pins.push(["IN" + (i + 1) + " → vanne " + (i + 1), null]); fils.push({ a: "rel.IN" + (i + 1) + " → vanne " + (i + 1), b: "mcu.GPIO " + GPIO_Z[i], t: "ON" }); }
+        if (pompe) { pins.push(["IN" + (nz + 1) + " → " + (p.source === "pompe230" ? "bobine contacteur pompe" : "pompe 12 V"), null]); fils.push({ a: "rel.IN" + (nz + 1) + " → " + (p.source === "pompe230" ? "bobine contacteur pompe" : "pompe 12 V"), b: "mcu.GPIO 13", t: "ON", lab: "pompe" }); }
+        pins.push(["COM des vannes ← " + (v24 ? "24 V CA (transfo)" : "+12 V"), v24 ? null : "+12V"]);
+        blocs.push({ id: "rel", k: mod, side: "R", titre: "Module " + (mod === "relais4" ? 4 : 8) + " relais", pins });
+        relaisActifBas = true;
+      } else if (p.source === "pompe230") { blocs.push({ id: "out", k: "ssr", side: "R", titre: "Relais statique → contacteur pompe", pins: [["entrée +", null], ["entrée −", "GND"], ["sortie 1 ← L (disj. 2 A)", "L"], ["sortie 2 → bobine A1 contacteur", null]] }); fils.push({ a: "out.entrée +", b: "mcu.D7", t: "ON" }); }
+      else if (!pompe && v24) { blocs.push({ id: "out", k: "relais1", side: "R", titre: "Module 1 relais → vanne 24 V CA", pins: [["IN", null], ["VCC", "+5V"], ["GND", "GND"], ["COM ← 24 V CA (transfo)", null], ["NO → vanne", null]] }); fils.push({ a: "out.IN", b: "mcu.D7", t: "ON" }); relaisActifBas = true; }
+      else { blocs.push({ id: "out", k: "mosfet", side: "R", titre: "Module MOSFET " + (pompe ? "pompe 12 V" : "électrovanne 12 V"), pins: [["SIG", null], ["GND (commande)", "GND"], ["V+ / VIN", "+12V"], ["OUT+ / OUT− → " + (pompe ? "pompe" : "vanne"), null], ["diode 1N5822 aux bornes", null]] }); fils.push({ a: "out.SIG", b: "mcu.D7", t: "ON" }); }
+      if (p.source === "pompe230") { blocs.push({ id: "ct", k: "contacteur", titre: "Contacteur 25 A 2 NO bobine 230 V (pompe)" }); railAvant.push({ nom: "Disjoncteur 1P+N 10 A courbe C (pompe)", din: 1, c: "#ffe3e3" }); extra.push(["Disjoncteur 1P+N 10 A courbe C (pompe)", 1, 12, "Hager MFN710 ou équivalent", "Würth, Legallais, Rexel"]); }
+      if (v24) blocs.push({ id: "tr", k: "transfo24" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      if (pompe) blocs.push({ id: "po", k: p.source === "pompe230" ? "pompe230" : "pompe12" });
+      if (esp || !pompe) blocs.push({ id: "va", k: v24 ? "vanne24" : "vanne12", q: nz });
+      // câbles de puissance
+      if (pompe) runs.push(p.source === "pompe230" ? { a: "Pompe 230 V", court: "pompe", t: "ac", L: p.dP, I: p.wpompe / 230, prot: "disjoncteur 10 A courbe C du coffret (via le contacteur)" } : { a: "Pompe 12 V", court: "pompe", t: "dc", L: p.dP, I: p.wpompe / 12, U: 12, ext: true });
+      if (esp || !pompe) { const f = fil24(p.dV, nz, v24 ? 24 : 12, v24 ? 0.4 : 0.6); runs.push({ a: "Électrovannes (" + nz + ")", court: "vannes", L: p.dV, ref: "câble d'arrosage " + (nz + 1) + " conducteurs " + fr(f.S, 1) + " mm² (un commun + un fil par vanne), enterrable", note: "Chute de tension " + fr(f.ch, 1) + " % au démarrage de la vanne (≤ 10 %). Connexions enterrées dans des connecteurs à gel (type DBY).", pe: "M20" }); }
+      const w12 = (p.source === "pompe12" ? p.wpompe : 0) + (!v24 && (esp || !pompe) ? 6 : 0);
+      // programme
+      let code;
+      if (!esp) code = repl(codeDe("e_arrosage"), [["const bool RELAIS_ACTIF_BAS = false;", "const bool RELAIS_ACTIF_BAS = " + relaisActifBas + ";"]].concat(pompe ? [] : [["bool eau = digitalRead(PIN_NIVEAU) == LOW;", "bool eau = true;                               // réseau ou gravité : pas de cuve"]]));
+      else { const z = GPIO_Z.slice(0, nz);
+        code = repl(codeDe("e_arrosage_web"), [["const int NZ = 4;", "const int NZ = " + nz + ";"], ["const int VANNE[NZ] = {25, 26, 27, 14};", "const int VANNE[NZ] = {" + z.join(", ") + "};"], ["Prog prog = {7, 0, 0x7F, {10, 10, 10, 10}};", "Prog prog = {7, 0, 0x7F, {" + z.map(() => 10).join(", ") + "}};"],
+          ["const int PIN_POMPE = 13;", "const int PIN_POMPE = " + (pompe ? 13 : -1) + ";"], ["const int PIN_SOL = 34;", "const int PIN_SOL = " + (sol ? 34 : -1) + ";"], ["bool pluie() { return digitalRead(PIN_PLUIE) == LOW; }", "bool pluie() { return digitalRead(PIN_PLUIE) == HIGH; }   // capteur à contact sec : il s'ouvre quand il pleut"]].concat(pompe ? [] : [["bool eauDispo() { return digitalRead(PIN_CUVE) == LOW; }", "bool eauDispo() { return true; }   // réseau ou gravité"]]));
+        if (pro) code = repl(code, [
+          ["const int SOL_ASSEZ = 60;", `const int SOL_ASSEZ = 60;
+// ---------- fonctions Pro : météo, débit, alertes ----------
+#include <HTTPClient.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+const char* NTFY_SUJET = "arrosage-maison-z3p9";   // sujet secret de l'appli ntfy
+const int PIN_DS18 = 4, PIN_DEBIT = 35;            // sonde d'air à l'ombre ; débitmètre (pont 10 k / 20 k)
+const float IMP_PAR_L = 396.0;                     // YF-B5 : 6,6 × débit (L/min) en Hz
+OneWire ow(PIN_DS18); DallasTemperature ds(&ow);
+volatile unsigned long impulsions = 0; void IRAM_ATTR compte() { impulsions++; }
+float tAir = 20, tMaxHier = 20, tMaxJour = -50, debitL = 0, litresJour = 0, litresTotal = 0; unsigned long tAl[4] = {0}, tSansEau = 0, tFuite = 0;
+void ntfy(int k, const String& ti, const String& m) { if (WiFi.status() != WL_CONNECTED || (tAl[k] && millis() - tAl[k] < 6UL * 3600000UL)) return; tAl[k] = millis(); HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end(); }
+// besoin des plantes selon la chaleur de la veille : 1 à 20 °C, +10 % par degré au-dessus, -5 % par degré en dessous (borné 0,3 à 1,8)
+float coefMeteo() { return constrain(1.0 + (tMaxHier > 20 ? 0.10 : 0.05) * (tMaxHier - 20), 0.3, 1.8); }`],
+          ["if (prog.duree[z] > 0) { demarre(z, prog.duree[z]); return; }", "if (prog.duree[z] > 0) { demarre(z, max(1, (int)(prog.duree[z] * coefMeteo() + 0.5))); return; }"],
+          ['  s += "</div>";\n  s += "<h3>Arroser maintenant</h3>', '  s += "</div>";\n  s += "<div class=\'b\'>Air " + String(tAir, 1) + " °C (maxi hier " + String(tMaxHier, 1) + " °C) · durées × " + String(coefMeteo(), 2) + "<br>Débit " + String(debitL, 1) + " L/min · aujourd\'hui " + String(litresJour, 0) + " L · total " + String(litresTotal / 1000.0, 2) + " m³</div>";\n  s += "<h3>Arroser maintenant</h3>'],
+          ["pinMode(PIN_CUVE, INPUT_PULLUP); pinMode(PIN_PLUIE, INPUT_PULLUP);", "pinMode(PIN_CUVE, INPUT_PULLUP); pinMode(PIN_PLUIE, INPUT_PULLUP);\n  ds.begin(); pinMode(PIN_DEBIT, INPUT); attachInterrupt(digitalPinToInterrupt(PIN_DEBIT), compte, FALLING);"],
+          ["void loop() {\n  server.handleClient();", `void loop() {
+  server.handleClient();
+  static unsigned long tp = 0;
+  if (millis() - tp >= 10000) { float dtm = (millis() - tp) / 60000.0; tp = millis();
+    noInterrupts(); unsigned long n = impulsions; impulsions = 0; interrupts();
+    float l = n / IMP_PAR_L; debitL = l / dtm; litresJour += l; litresTotal += l;
+    ds.requestTemperatures(); float ta = ds.getTempCByIndex(0); if (ta > -100) { tAir = ta; tMaxJour = max(tMaxJour, ta); }
+    struct tm tt; static int jj = -1; if (getLocalTime(&tt, 10) && tt.tm_yday != jj) { if (jj >= 0) { if (tMaxJour > -50) tMaxHier = tMaxJour; tMaxJour = -50; litresJour = 0; } jj = tt.tm_yday; }
+    if (zone >= 0 && debitL < 0.3) { if (!tSansEau) tSansEau = millis(); if (millis() - tSansEau > 90000UL) { stopTout(); note("Arrêt : rien ne coule"); ntfy(0, "Arrosage : pas d'eau", "Une zone est ouverte mais rien ne coule (pompe, cuve, vanne, filtre)."); } } else tSansEau = 0;
+    if (zone < 0 && debitL > 0.5) { if (!tFuite) tFuite = millis(); if (millis() - tFuite > 180000UL) ntfy(1, "Arrosage : fuite ?", "De l'eau coule alors qu'aucune zone n'est ouverte (vanne bloquee, tuyau perce)."); } else tFuite = 0;
+    if (!eauDispo()) ntfy(2, "Cuve vide", "Plus d'eau pour l'arrosage.");
+  }`]]);
+      }
+      const conception = [
+        esp ? "Une électrovanne par zone : chaque zone (potager, haie, pelouse, pots) a sa durée ; la vanne s'ouvre AVANT la pompe et la pompe s'arrête AVANT la vanne, pour éviter les coups de bélier." : "Le Nano mesure l'humidité du sol toutes les 10 s et n'arrose que sous " + 35 + " %, par courtes séquences suivies de 30 min de pause : l'eau a le temps de descendre, on ne noie pas les racines.",
+        pompe ? "Flotteur bas de la cuve : la pompe ne tourne jamais à sec (une pompe qui tourne à vide chauffe et casse en quelques minutes)." : "Eau du réseau ou par gravité : pas de pompe ; un clapet anti-retour (ou disconnecteur) protège le réseau d'eau potable.",
+        v24 ? "Électrovannes 24 V CA, le standard de l'arrosage (Rain Bird, Hunter) : alimentées par un transformateur de sécurité séparé, commutées par les relais. Pas de diode sur du courant alternatif." : "Électrovannes 12 V CC : une diode 1N4007 en parallèle sur chaque vanne (cathode côté +) protège les contacts des relais.",
+        p.source === "pompe230" ? "Pompe 230 V commandée par un contacteur modulaire, lui-même commandé par la carte : jamais de moteur 230 V sur un relais de carte électronique." : "",
+        esp ? "Module de relais à optocoupleurs, cavalier JD-VCC retiré : la partie commande est alimentée en 3,3 V par l'ESP32, les bobines en 5 V séparément. C'est la seule façon fiable de piloter ces modules avec un ESP32." : "",
+        esp ? "Capteur de pluie à contact sec (le même que sur les programmateurs du commerce) : il s'ouvre quand il pleut et se referme en séchant ; le programme du jour est sauté. Pause de 48 h possible depuis le téléphone." : "",
+        esp && sol ? "Capteur d'humidité capacitif : au-dessus de 60 % le programme est sauté. Il se calibre sur la page web (valeur brute à l'air sec, puis dans l'eau)." : "",
+        pro ? "Météo : les durées sont multipliées selon la température maximale de la veille (+10 % par degré au-dessus de 20 °C, −5 % par degré en dessous) : moins d'eau par temps frais, plus en canicule." : "",
+        pro ? "Débitmètre au départ : si une zone est ouverte et que rien ne coule pendant 90 s, tout s'arrête (cuve, pompe, filtre bouché) ; si l'eau coule alors que tout est fermé, alerte fuite." : "",
+      ].filter(Boolean);
+      const montage = [
+        "Percer la face inférieure du coffret (plan), monter les presse-étoupes et le coffret à l'abri de la pluie directe.",
+        "Clipser les éléments sur le rail dans l'ordre de l'implantation ; câbler le secteur (L marron, N bleu, PE vert-jaune) au disjoncteur 2 A puis à l'alimentation" + (v24 ? " et au transformateur 24 V" : "") + ".",
+        "Régler le convertisseur à 5,1 V au multimètre AVANT de brancher la carte.",
+        esp ? "Module de relais : retirer le cavalier JD-VCC ; VCC au 3,3 V de l'ESP32, JD-VCC au +5 V, GND commun." : "Câbler la sortie (" + (p.source === "pompe230" ? "relais statique vers la bobine du contacteur" : "module MOSFET, diode sur la charge") + ").",
+        esp || !pompe ? "Électrovannes : un fil commun relié " + (v24 ? "au 24 V du transformateur" : "au −") + ", et un fil par vanne vers le contact NO de son relais ; connexions enterrées dans des connecteurs à gel." : "Pompe 12 V : + par le module MOSFET, diode de roue libre aux bornes de la pompe.",
+        "Capteurs : flotteur au bas de la cuve (à 10 cm au-dessus de la crépine), capteur de pluie dégagé, capteur de sol enterré verticalement à la profondeur des racines (10–15 cm), câble protégé par une gaine.",
+        "Téléverser le programme ; sur la page web (Confort / Pro), régler les jours, l'heure et la durée de chaque zone.",
+      ];
+      const essais = [["Sortie du convertisseur (carte débranchée)", "5,05 à 5,15 V"], ["Continuité de la terre (PE ↔ rail ↔ coffret)", "< 0,5 Ω"]];
+      if (v24) essais.push(["Tension du transformateur à vide", "24 à 28 V CA"]);
+      essais.push([esp ? "« Arroser maintenant », zone par zone, 1 min" : "Capteur de sol à l'air libre (sec)", esp ? "chaque vanne s'ouvre dans l'ordre, la pompe démarre après la vanne" : "la sortie s'active 8 s, puis pause de 30 min"]);
+      if (pompe) essais.push(["Soulever le flotteur de la cuve (cuve « vide »)", "arrêt immédiat, refus de démarrer"]);
+      if (esp) essais.push(["Mouiller le capteur de pluie", "« programme sauté : il pleut »"]);
+      if (pro) essais.push(["Fermer le robinet en amont pendant un arrosage", "arrêt après 90 s, alerte « pas d'eau » sur le téléphone"], ["Sonde d'air dans la main", "température qui monte ; durées × plus grand le lendemain"]);
+      return { blocs, fils, runs, extra, railAvant, w12, conception, montage, essais, code, biblio: esp ? (pro ? ["OneWire", "DallasTemperature (Miles Burton)"] : []) : [], horsTotal: "hors tuyaux, goutteurs et cuve",
+        chaine: (r) => { const rows = [[{ t: "Secteur 230 V\nL, N, PE (30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur\n2 A courbe C", c: "#8b5a2b" }, { t: "Alimentation 12 V\n" + r.alim[0].split(" (")[0].replace("Mean Well ", ""), c: "#d62828" }, { t: "Fusible " + fr(r.fus12, 2) + " A\n+12 V", c: "#d62828" }, { t: "Convertisseur 5 V\n" + (esp ? "ESP32, bobines relais" : "Nano, capteur"), c: "#f08c00" }]];
+          if (v24) rows.push([{ t: "Disjoncteur 2 A\n(même départ)", c: "#8b5a2b" }, { t: "Transformateur\n230 / 24 V CA", c: "#1864ab" }, { t: "Relais\n1 par zone", c: "#c2255c" }, { t: "Électrovannes\n24 V CA × " + nz, c: "#1864ab" }]);
+          if (p.source === "pompe230") rows.push([{ t: "Disjoncteur 10 A\ncourbe C", c: "#8b5a2b" }, { t: "Contacteur\nbobine ← " + (esp ? "relais" : "relais statique"), c: "#c2255c" }, { t: "Pompe 230 V\n" + p.wpompe + " W", c: "#8b5a2b" }]);
+          return rows; },
+        alertes: ["Eau de pluie et eau potable : deux réseaux séparés, jamais raccordés ; robinets d'eau de pluie signalés « eau non potable »."].concat(p.source === "pompe230" ? ["Travaux sur le 230 V hors tension, différentiel 30 mA en amont."] : []) };
+    },
+  };
+
+  // =====================================================================================================
+  // Pompe d'eau de pluie (cuve → réservoir) avec sécurités
+  KITS.e_pompe_recup = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, toutes les sécurités"], ["confort", "Confort — ESP32, niveau de cuve, téléphone"], ["pro", "Pro — + appoint eau de ville, protection gel"]] },
+      { id: "pompe", label: "Pompe", type: "sel", def: "230", options: [["12", "12 V (batterie solaire, membrane)"], ["230", "230 V (surface ou immergée)"]] },
+      { id: "wpompe", label: "Puissance de la pompe", unit: "W", type: "num", def: 600, min: 10, max: 1500 },
+      { id: "debit", label: "Débitmètre", type: "sel", def: "s201", options: [["s201", "YF-S201 ½\" (≤ 30 L/min)"], ["b5", "YF-B5 ¾\" (≤ 25 L/min, eau chaude)"]] },
+      { id: "cuveL", label: "Volume de la cuve", unit: "L", type: "num", def: 1000, min: 200, max: 20000, si: (p) => p.niveau !== "base" },
+      { id: "cuveH", label: "Hauteur d'eau de la cuve pleine", unit: "mm", type: "num", def: 1100, min: 400, max: 3000, si: (p) => p.niveau !== "base" },
+      { id: "prix", label: "Prix de l'eau (eau + assainissement)", unit: "€/m³", type: "num", def: 4.3, min: 1, max: 10, step: 0.1, si: (p) => p.niveau !== "base" },
+      { id: "dP", label: "Câble coffret → pompe", unit: "m", type: "num", def: 5, min: 1, max: 50 },
+      { id: "dF", label: "Câble coffret → flotteurs (cuve, réservoir)", unit: "m", type: "num", def: 8, min: 1, max: 50 },
+      { id: "place", label: "Coffret : prévoir la place pour évoluer", type: "sel", def: "oui", options: [["oui", "Oui : taille du niveau Pro"], ["non", "Non : juste ce niveau"]] },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"], ["pro", "Pro"]],
+    compare: [
+      ["Carte", "Arduino Nano", "ESP32 (Wi-Fi)", "ESP32 (Wi-Fi)"],
+      ["Sécurités", "cuve vide, réservoir plein, marche trop longue (fuite), pas de débit (désamorçage), pause 2 min", "idem", "idem + gel du local"],
+      ["Cuve", "flotteur bas", "+ niveau en % et en litres (ultrasons)", "idem"],
+      ["Suivi", "litres pompés (moniteur série)", "page web : m³ et euros économisés, 7 jours", "+ m³ d'eau de ville"],
+      ["Cuve vide", "le réservoir attend la pluie", "alerte téléphone", "appoint automatique par l'eau de ville"],
+    ],
+    evolution: "Même coffret, mêmes flotteurs, même débitmètre. Base → Confort : ESP32 à la place du Nano, ajouter le capteur à ultrasons sur la cuve. Confort → Pro : électrovanne d'eau de ville avec disconnecteur, sonde de température du local.",
+    build(p) {
+      const esp = p.niveau !== "base", pro = p.niveau === "pro", p230 = p.pompe === "230", V = esp ? "3V3" : "+5V", pin = (n, g) => esp ? "GPIO " + g : n;
+      const blocs = [], fils = [], runs = [], extra = [], railAvant = [];
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "deb", k: "debit", side: "L", titre: "Débitmètre " + (p.debit === "b5" ? "YF-B5" : "YF-S201"), pins: [["rouge", "+5V"], ["noir", "GND"], [esp ? "jaune → pont 10 k / 20 k" : "jaune", null]] }); fils.push({ a: "deb." + (esp ? "jaune → pont 10 k / 20 k" : "jaune"), b: "mcu." + pin("D2", 27), t: "DATA", lab: "impulsions" });
+      [["fc", "Flotteur bas de la cuve", "D4", 33, "fermé = eau"], ["fb", "Flotteur bas du réservoir", "D5", 32, "ouvert = pomper"], ["fh", "Flotteur haut du réservoir", "D6", 25, "fermé = plein"]].forEach(([id, t, n, g, lab]) => { blocs.push({ id, k: "flotteur", side: "L", titre: t, pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: id + ".contact 1", b: "mcu." + pin(n, g), t: "ON", lab }); });
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton (marche forcée / acquitter)", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu." + pin("D8", 14), t: "ON" });
+      if (esp) { blocs.push({ id: "us", k: "jsn", side: "L", titre: "Ultrasons JSN-SR04T (cuve)", pins: [["5V", "+5V"], ["GND", "GND"], ["TRIG", null], ["ECHO → pont 10 k / 20 k", null]] }); fils.push({ a: "us.TRIG", b: "mcu.GPIO 18", t: "ON" }, { a: "us.ECHO → pont 10 k / 20 k", b: "mcu.GPIO 19", t: "DATA" }); }
+      if (pro) { blocs.push({ id: "ds", k: "ds18", side: "L", titre: "Sonde DS18B20 (local de la pompe)", pins: [["rouge", V], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers 3V3)", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers 3V3)", b: "mcu.GPIO 4", t: "DATA" }); }
+      if (p230) { blocs.push({ id: "out", k: "ssr", side: "R", titre: "Relais statique → contacteur pompe", pins: [["entrée +", null], ["entrée −", "GND"], ["sortie 1 ← L (disj. 2 A)", "L"], ["sortie 2 → bobine A1 contacteur", null]] }); fils.push({ a: "out.entrée +", b: "mcu." + pin("D7", 26), t: "ON", lab: "pompe" });
+        blocs.push({ id: "ct", k: "contacteur", titre: "Contacteur 25 A 2 NO bobine 230 V (pompe)" }); railAvant.push({ nom: "Disjoncteur 1P+N " + (p.wpompe > 1100 ? 16 : 10) + " A courbe C (pompe)", din: 1, c: "#ffe3e3" }); extra.push(["Disjoncteur 1P+N " + (p.wpompe > 1100 ? 16 : 10) + " A courbe C (pompe)", 1, 12, "Hager MFN7" + (p.wpompe > 1100 ? 16 : 10) + " ou équivalent", "Würth, Legallais, Rexel"]); }
+      else { blocs.push({ id: "out", k: "mosfet", side: "R", titre: "Module MOSFET pompe 12 V", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+ / VIN", "+12V"], ["OUT+ / OUT− → pompe", null], ["diode 1N5822 aux bornes", null]] }); fils.push({ a: "out.SIG", b: "mcu." + pin("D7", 26), t: "ON", lab: "pompe" }); }
+      blocs.push({ id: "led", k: "led", side: "R", titre: "Voyant (marche / défaut)", pins: [["anode (220 Ω en série)", null], ["cathode", "GND"]] }); fils.push({ a: "led.anode (220 Ω en série)", b: "mcu." + pin("D13", 13), t: "ON" });
+      if (pro) { blocs.push({ id: "vv", k: "mosfet", side: "R", titre: "Module MOSFET électrovanne eau de ville", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+ / VIN", "+12V"], ["OUT → électrovanne 12 V NF", null], ["diode 1N4007 aux bornes", null]] }); fils.push({ a: "vv.SIG", b: "mcu.GPIO 23", t: "ON", lab: "eau de ville" });
+        blocs.push({ id: "ev", k: "vanne12", titre: "Électrovanne 12 V NF (appoint eau de ville)" });
+        extra.push(["Disconnecteur BA (ou surverse avec rupture de charge AB) sur l'arrivée d'eau de ville", 1, 120, "disconnecteur à zone de pression réduite contrôlable", "négoces plomberie"]); }
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" }, { id: "po", k: p230 ? "pompe230" : "pompe12" });
+      runs.push(p230 ? { a: "Pompe 230 V", court: "pompe", t: "ac", L: p.dP, I: p.wpompe / 230, prot: "disjoncteur " + (p.wpompe > 1100 ? 16 : 10) + " A courbe C du coffret (via le contacteur)" } : { a: "Pompe 12 V", court: "pompe", t: "dc", L: p.dP, I: p.wpompe / 12, U: 12, ext: true });
+      runs.push({ a: "Flotteurs (cuve + réservoir) et débitmètre", court: "flotteurs", t: "sig", L: p.dF });
+      if (esp) runs.push({ a: "Capteur à ultrasons (couvercle de la cuve)", court: "ultrasons", t: "sig", L: p.dF });
+      if (pro) runs.push({ a: "Électrovanne d'eau de ville", court: "vanne", t: "dc", L: p.dP, I: 0.6, U: 12, ext: true });
+      extra.push(["Résistances 220 Ω" + (esp ? ", 10 kΩ et 20 kΩ (ponts)" : "") + ", diode 1N5822" + (pro ? ", 4,7 kΩ" : ""), 1, 1, "assortiment", "RS, Conrad"], ["Crépine flottante (aspiration sous la surface, eau la plus propre) + clapet anti-retour", 1, 25, "crépine flottante Ø 25", "jardineries, négoces"]);
+      let code = esp ? CODE_RECUP_ESP.replace("#define PRO 0", "#define PRO " + (pro ? 1 : 0)).replace("const int CUVE_LITRES = 1000, CUVE_HAUTEUR_MM = 1100,", "const int CUVE_LITRES = " + Math.round(p.cuveL) + ", CUVE_HAUTEUR_MM = " + Math.round(p.cuveH) + ",").replace("const float PRIX_EAU_M3 = 4.3;", "const float PRIX_EAU_M3 = " + Number(p.prix).toFixed(2) + ";")
+        : repl(codeDe("e_pompe_recup"), [["const bool RELAIS_ACTIF_BAS = true;", "const bool RELAIS_ACTIF_BAS = false;   // module MOSFET ou relais statique : actif à l'état haut"]]);
+      code = code.replace("const float IMP_PAR_L = 450.0;", "const float IMP_PAR_L = " + (p.debit === "b5" ? "396.0" : "450.0") + ";");
+      const conception = [
+        "Cinq sécurités : cuve vide (flotteur), réservoir plein (flotteur haut), marche trop longue (15 min : fuite ou flotteur bloqué), pas de débit après 30 s (pompe désamorcée, crépine bouchée), pause de 2 min entre deux démarrages (le moteur ne fait pas de court-cycle).",
+        "Deux flotteurs sur le réservoir (bas et haut) : la pompe démarre au niveau bas et s'arrête au niveau haut ; elle ne fait pas du marche/arrêt toutes les minutes.",
+        p230 ? "Pompe 230 V commandée par un contacteur modulaire (lui-même commandé par un relais statique) et protégée par son propre disjoncteur : jamais de moteur sur un relais de carte." : "Pompe 12 V par un module MOSFET, diode de roue libre aux bornes du moteur.",
+        "Défaut : la pompe reste arrêtée et le voyant clignote jusqu'à l'acquittement par le bouton (on ne relance pas une pompe désamorcée en boucle).",
+        "Crépine flottante : la pompe aspire sous la surface, là où l'eau est la plus propre (ni le dépôt du fond, ni le pollen de surface).",
+      ];
+      if (esp) conception.push("Niveau de la cuve par ultrasons (capteur étanche JSN-SR04T sous le couvercle) : pourcentage, litres restants, alerte sous 10 %. Le flotteur bas reste la sécurité principale.", "Compteur : m³ d'eau de pluie utilisés et euros économisés au prix de l'eau de la commune.");
+      if (pro) conception.push("Appoint eau de ville : quand la cuve est vide et le réservoir bas, une électrovanne remplit le réservoir avec l'eau du réseau, jusqu'au flotteur haut ou au retour de la pluie. Un disconnecteur (ou une surverse avec rupture de charge) est obligatoire : l'eau de pluie ne doit jamais pouvoir remonter dans le réseau.", "Protection gel : sous 2 °C dans le local, la pompe ne démarre plus et une alerte demande de protéger ou vidanger la pompe.");
+      const montage = [
+        "Percer la face inférieure du coffret selon le plan, monter les presse-étoupes ; coffret au sec, au-dessus du niveau de la cuve.",
+        "Rail : disjoncteurs, alimentation, fusible, " + (p230 ? "relais statique et contacteur, " : "") + "carte, modules et bornes de départ (implantation).",
+        "Câbler le secteur ; régler le convertisseur à 5,1 V au multimètre avant de brancher la carte.",
+        "Flotteurs : un fil au GND commun, l'autre à son entrée. Flotteur bas de cuve 10 cm au-dessus de la crépine ; flotteurs bas et haut du réservoir écartés d'au moins 20 cm.",
+        "Débitmètre sur le refoulement, flèche dans le sens de l'eau, 10 cm de tuyau droit avant et après." + (esp ? " Ponts 10 kΩ / 20 kΩ sur les sorties du débitmètre et de l'écho (signaux 5 V vers l'ESP32 en 3,3 V)." : ""),
+        p230 ? "Pompe 230 V : contacteur → pompe en H07RN-F 3G" + (p.wpompe > 1100 ? "2,5" : "1,5") + ", terre de la pompe raccordée. Bobine du contacteur (A1) par le relais statique, A2 au neutre." : "Pompe 12 V : module MOSFET, diode 1N5822 aux bornes de la pompe.",
+        "Téléverser le programme, puis étalonner le débitmètre avec un seau de 10 L (IMP_PAR_L = impulsions comptées / 10).",
+      ];
+      const essais = [["Sortie du convertisseur (carte débranchée)", "5,05 à 5,15 V"], ["Continuité de la terre", "< 0,5 Ω"], ["Réservoir « bas » (flotteur bas ouvert), cuve pleine", "la pompe démarre"], ["Lever le flotteur haut du réservoir", "arrêt immédiat"], ["Lever le flotteur bas de la cuve pendant la marche", "arrêt « cuve vide »"], ["Fermer la vanne du refoulement pendant la marche", "défaut « pas de débit » au bout de 30 s, voyant clignotant"], ["Appui sur le bouton", "acquitte le défaut ; à l'arrêt : marche forcée 2 min"]];
+      if (esp) essais.push(["Niveau de cuve affiché (page web)", "± 5 % du niveau mesuré à la règle"]);
+      if (pro) essais.push(["Cuve « vide » et réservoir bas", "l'électrovanne d'eau de ville s'ouvre jusqu'au flotteur haut"], ["Sonde du local dans un verre d'eau glacée", "pompe bloquée, alerte gel"]);
+      return { blocs, fils, runs, extra, railAvant, w12: (p230 ? 0 : p.wpompe) + (pro ? 8 : 0), conception, montage, essais, code, biblio: pro ? ["OneWire", "DallasTemperature (Miles Burton)"] : esp ? ["OneWire", "DallasTemperature (Miles Burton)"] : [], horsTotal: "hors cuve, réservoir et plomberie",
+        chaine: (r) => { const rows = [[{ t: "Secteur 230 V\nL, N, PE (30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur\n2 A courbe C", c: "#8b5a2b" }, { t: "Alimentation 12 V\n" + r.alim[0].split(" (")[0].replace("Mean Well ", ""), c: "#d62828" }, { t: "Fusible " + fr(r.fus12, 2) + " A\n+12 V", c: "#d62828" }].concat(p230 ? [] : [{ t: "Module MOSFET\npompe " + p.wpompe + " W", c: "#d62828" }]).concat([{ t: "Convertisseur 5 V\n" + (esp ? "ESP32, capteurs" : "Nano, débitmètre"), c: "#f08c00" }])];
+          if (p230) rows.push([{ t: "Disjoncteur " + (p.wpompe > 1100 ? 16 : 10) + " A\ncourbe C", c: "#8b5a2b" }, { t: "Contacteur 25 A\nbobine ← relais statique", c: "#c2255c" }, { t: "Pompe 230 V\n" + p.wpompe + " W", c: "#8b5a2b" }]);
+          return rows; },
+        alertes: ["Réseau d'eau de pluie séparé et signalé « eau non potable » ; déclaration en mairie si l'eau de pluie part ensuite à l'égout (WC, lave-linge)."].concat(p230 ? ["Travaux sur le 230 V hors tension, différentiel 30 mA en amont, pompe raccordée à la terre."] : []) };
+    },
+  };
+  // =====================================================================================================
+  // Batterie solaire : coupure basse tension + surplus (Base), moniteur d'état de charge + délestage (Confort), 2 étages + alertes (Pro)
+  KITS.e_delestage = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "confort", options: [["base", "Base — Nano, à la tension"], ["confort", "Confort — ESP32, état de charge mesuré, écran, page web"], ["pro", "Pro — + 2 étages de délestage, alertes"]] },
+      { id: "techno", label: "Batterie", type: "sel", def: "lifepo4", options: [["lifepo4", "LiFePO4 (lithium fer phosphate)"], ["plomb", "Plomb / AGM / gel"]] },
+      { id: "U", label: "Tension du parc", type: "sel", def: "12", options: [["12", "12 V"], ["24", "24 V"]] },
+      { id: "ah", label: "Capacité", unit: "Ah", type: "num", def: 100, min: 7, max: 1000 },
+      { id: "iCh", label: "Courant des appareils coupés en batterie basse", unit: "A", type: "num", def: 15, min: 1, max: 60 },
+      { id: "iCh2", label: "Courant des appareils « non essentiels » (2e étage)", unit: "A", type: "num", def: 8, min: 1, max: 60, si: (p) => p.niveau === "pro" },
+      { id: "iSu", label: "Courant de la charge de surplus", unit: "A", type: "num", def: 10, min: 1, max: 60 },
+      { id: "iMax", label: "Courant maxi dans la batterie (charge ou décharge)", unit: "A", type: "num", def: 50, min: 10, max: 200, si: (p) => p.niveau !== "base" },
+      { id: "dB", label: "Distance coffret → batterie / appareils", unit: "m", type: "num", def: 2, min: 0.5, max: 20, step: 0.5 },
+      { id: "place", label: "Coffret : prévoir la place pour évoluer", type: "sel", def: "oui", options: [["oui", "Oui : taille du niveau Pro"], ["non", "Non : juste ce niveau"]] },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"], ["pro", "Pro"]],
+    compare: [
+      ["Carte", "Arduino Nano", "ESP32 (Wi-Fi) + écran", "ESP32 (Wi-Fi) + écran"],
+      ["Mesure", "tension seule (pont diviseur, référence 1,1 V)", "tension + courant (shunt) → état de charge en %", "idem"],
+      ["Coupure des appareils", "sous une tension (confirmée 10 s)", "sous 15 % d'état de charge (tension en secours)", "2 étages : non essentiels à 40 %, essentiels à 15 %"],
+      ["Surplus", "au-dessus d'une tension pendant 1 min", "batterie pleine ET courant de charge positif", "idem"],
+      ["Suivi", "voyant", "écran + page web : %, A, W, autonomie, Ah sur 24 h", "+ alertes téléphone"],
+    ],
+    evolution: "Même coffret, mêmes relais de puissance. Base → Confort : ESP32 à la place du Nano, ajouter l'INA226 et le shunt sur le − de la batterie. Confort → Pro : un relais de plus pour le 2e étage.",
+    build(p) {
+      const esp = p.niveau !== "base", pro = p.niveau === "pro", U = Number(p.U), k = U / 12, lfp = p.techno === "lifepo4";
+      const blocs = [], fils = [], runs = [], extra = [], V = esp ? "3V3" : "+5V", pin = (n, g) => esp ? "GPIO " + g : n;
+      const gros = Math.max(p.iCh, p.iSu, pro ? p.iCh2 : 0) > 8 || U === 24, actifBas = !gros;
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      if (esp) { blocs.push({ id: "ina", k: "ina226", side: "L", titre: "INA226 + shunt (sur le − batterie)", pins: [["VCC", "3V3"], ["GND", "GND"], ["SDA", null], ["SCL", null], ["IN+ / IN− → vis du shunt", null], ["VBUS ← + batterie (fusible 2 A)", null]] }); fils.push({ a: "ina.SDA", b: "mcu.GPIO 21", t: "I2C" }, { a: "ina.SCL", b: "mcu.GPIO 22", t: "I2C" }); }
+      else { blocs.push({ id: "pont", titre: "Pont diviseur 100 k / " + (U === 24 ? "3,3 k" : "6,8 k") + " + 100 nF", side: "L", pins: [["haut ← + batterie (fusible 2 A)", null], ["milieu", null], ["bas", "GND"]] }); fils.push({ a: "pont.milieu", b: "mcu.A0", t: "AN", lab: "référence 1,1 V" }); }
+      const sorties = [["ch", "Appareils (coupés en batterie basse)", pin("D7", 25), p.iCh], ["su", "Charge de surplus", pin("D8", 26), p.iSu]].concat(pro ? [["ch2", "Appareils non essentiels (2e étage)", "GPIO 27", p.iCh2]] : []);
+      if (gros) sorties.forEach(([id, t, g, I]) => { blocs.push({ id, k: "mosfet", side: "R", titre: "MOSFET + relais 40 A : " + { ch: "appareils", su: "surplus", ch2: "non essentiels" }[id], pins: [["SIG", null], ["GND (commande)", "GND"], ["V+ ← + batterie", "+12V"], ["OUT → bobine du relais 40 A (diode)", null]] }); fils.push({ a: id + ".SIG", b: "mcu." + g, t: "ON" }); blocs.push({ id: id + "r", k: "relaisAuto", titre: "Relais 40 A " + (U === 24 ? "bobine 24 V " : "") + "— " + t.toLowerCase() }); });
+      else { const pins = [["VCC", "+5V"], ["GND", "GND"]]; sorties.forEach(([id, t], i) => { pins.push(["IN" + (i + 1) + " → " + t.split(" (")[0].toLowerCase(), null]); }); blocs.push({ id: "rel", k: sorties.length > 2 ? "relais4" : "relais1", q: sorties.length > 2 ? 1 : 2, side: "R", titre: "Relais 10 A (" + sorties.length + " voies)", pins }); sorties.forEach(([id, t, g], i) => fils.push({ a: "rel.IN" + (i + 1) + " → " + t.split(" (")[0].toLowerCase(), b: "mcu." + g, t: "ON" })); }
+      if (esp) { blocs.push({ id: "oled", k: "oled", side: "R", titre: "Écran OLED I2C", pins: [["VCC", "3V3"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "oled.SDA", b: "mcu.GPIO 21", t: "I2C" }, { a: "oled.SCL", b: "mcu.GPIO 22", t: "I2C" });
+        blocs.push({ id: "bz", k: "buzzer", side: "R", titre: "Buzzer (alarme)", pins: [["+", null], ["−", "GND"]] }); fils.push({ a: "bz.+", b: "mcu.GPIO 4", t: "ON" }); }
+      else { blocs.push({ id: "led", k: "led", side: "R", titre: "Voyant", pins: [["anode (330 Ω)", null], ["cathode", "GND"]] }); fils.push({ a: "led.anode (330 Ω)", b: "mcu.D13", t: "ON" }); }
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur " + U + " V → 5 V" });
+      sorties.forEach(([id, t, g, I]) => runs.push({ a: t, court: id === "su" ? "surplus" : id === "ch2" ? "non essent." : "appareils", t: "dc", L: p.dB, I, U, ext: false }));
+      runs.push({ a: "Batterie → coffret (puissance, " + Math.round(p.iCh + p.iSu + (pro ? p.iCh2 : 0)) + " A maxi)", court: "batterie", t: "dc", L: p.dB, I: p.iCh + p.iSu + (pro ? p.iCh2 : 0), U, ext: false });
+      if (esp) runs.push({ a: "Shunt (sur le − batterie) → INA226", court: "shunt", L: p.dB, ref: "paire torsadée 2 × 0,5 mm² (mesure) + fil 0,5 mm² vers le + (VBUS)", note: "Mesure aux deux petites vis du shunt, jamais sur les gros câbles : sinon l'erreur dépasse 10 %." });
+      extra.push(["Fusible de batterie ANL / MEGA " + fusible(p.iCh + p.iSu + (pro ? p.iCh2 : 0)) + " A + porte-fusible, au plus près du + batterie", 1, 15, "porte-fusible ANL", "Würth, centres auto"], ["Fusibles de départ (un par circuit) + porte-fusibles lames", sorties.length, 3, "porte-fusible lame auto", "Würth, centres auto"]);
+      if (esp) extra.push(["Shunt " + (p.iMax > 50 ? 100 : 50) + " A / 75 mV", 1, p.iMax > 50 ? 15 : 9, "shunt FL-2 " + (p.iMax > 50 ? 100 : 50) + " A", "Conrad, Amazon"]);
+      // seuils
+      const T = lfp ? { coupe: 12.0, rep: 12.9, son: 13.8, soff: 13.2, plein: 14.0, al: 12.0, rend: 0.98 } : { coupe: 11.8, rep: 12.6, son: 14.0, soff: 12.8, plein: 14.2, al: 11.9, rend: 0.85 };
+      const f2 = (x) => (x * k).toFixed(1);
+      let code;
+      if (!esp) code = repl(codeDe("e_delestage"), [["const float R1 = 100000.0, R2 = 6800.0;", "const float R1 = 100000.0, R2 = " + (U === 24 ? "3300.0" : "6800.0") + ";"], ["const bool RELAIS_ACTIF_BAS = true;", "const bool RELAIS_ACTIF_BAS = " + actifBas + ";"],
+        ["const float V_COUPE = 12.0;", "const float V_COUPE = " + f2(T.coupe) + ";"], ["const float V_REPRISE = 12.9;", "const float V_REPRISE = " + f2(T.rep) + ";"], ["const float V_SURPLUS_ON = 13.8;", "const float V_SURPLUS_ON = " + f2(T.son) + ";"], ["const float V_SURPLUS_OFF = 13.2;", "const float V_SURPLUS_OFF = " + f2(T.soff) + ";"]]);
+      else { const sh = p.iMax > 50 ? 100 : 50;
+        code = repl(codeDe("e_moniteur_batterie"), [["const float CAPA_AH = 100.0;", "const float CAPA_AH = " + Number(p.ah).toFixed(1) + ";"], ["const float SHUNT_OHM = 0.0015;", "const float SHUNT_OHM = " + (0.075 / sh).toFixed(5) + ";"], ["const float I_MAX = 50.0;", "const float I_MAX = " + sh + ".0;"],
+          ["const float V_PLEINE = 14.0;", "const float V_PLEINE = " + f2(T.plein) + ";"], ["const float V_ALARME = 12.0;", "const float V_ALARME = " + f2(T.al) + ";"], ["const float RENDEMENT = 0.98;", "const float RENDEMENT = " + T.rend + ";"],
+          ["const int PIN_BUZ = 4;              // buzzer actif (alarme)", `const int PIN_BUZ = 4;              // buzzer actif (alarme)
+// ---------- délestage : décidé sur l'état de charge, la tension sert de secours ----------
+// (la tension d'une LiFePO4 bouge à peine entre 20 et 90 % : seul le comptage des Ah dit vraiment où on en est)
+#define PRO ${pro ? 1 : 0}
+#include <HTTPClient.h>
+const int PIN_CHARGES = 25, PIN_SURPLUS = 26, PIN_CHARGES2 = 27;   // vers les relais de puissance
+const bool RELAIS_ACTIF_BAS = ${actifBas};
+const float SOC_COUPE = 15, SOC_REPRISE = 30;          // appareils : coupés sous 15 %, rallumés au-dessus de 30 %
+const float SOC_COUPE2 = 40, SOC_REPRISE2 = 55;        // Pro : appareils non essentiels coupés plus tôt
+const float SOC_SURPLUS = 98, SOC_SURPLUS_FIN = 92;     // surplus : batterie pleine et le soleil donne encore
+const char* NTFY_SUJET = "batterie-maison-k8v1";
+bool charges = true, charges2 = true, surplus = false; unsigned long tSurplusOff = 0, tAl[4] = {0};
+void relais(int pin, bool on) { digitalWrite(pin, (on ^ RELAIS_ACTIF_BAS) ? HIGH : LOW); }
+void ntfy(int k, const String& ti, const String& m) { if (WiFi.status() != WL_CONNECTED || (tAl[k] && millis() - tAl[k] < 6UL * 3600000UL)) return; tAl[k] = millis(); HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end(); }`],
+          ["  ah = constrain(ah, (float)0.0, CAPA_AH);", `  ah = constrain(ah, (float)0.0, CAPA_AH);
+  { float s = ah / CAPA_AH * 100.0; bool vBas = V > 5 && V < V_ALARME - 0.2;
+    if (charges && (s < SOC_COUPE || vBas)) { charges = false; surplus = false; relais(PIN_CHARGES, false); relais(PIN_SURPLUS, false); }
+    else if (!charges && s > SOC_REPRISE && V > V_ALARME) { charges = true; relais(PIN_CHARGES, true); }
+    if (!surplus && charges && s >= SOC_SURPLUS && I > 0.5 && t - tSurplusOff > 300000UL) { surplus = true; relais(PIN_SURPLUS, true); }
+    else if (surplus && (s < SOC_SURPLUS_FIN || I < -1.0)) { surplus = false; tSurplusOff = t; relais(PIN_SURPLUS, false); }
+#if PRO
+    if (charges2 && (s < SOC_COUPE2 || vBas)) { charges2 = false; relais(PIN_CHARGES2, false); ntfy(1, "Batterie a " + String((int)s) + " %", "Appareils non essentiels coupes pour garder l'essentiel."); }
+    else if (!charges2 && s > SOC_REPRISE2) { charges2 = true; relais(PIN_CHARGES2, true); }
+    if (!charges) ntfy(0, "Batterie vide", "Tous les appareils sont coupes jusqu'a la recharge (" + String(V, 2) + " V).");
+    if (V > V_PLEINE + 0.8) ntfy(2, "Surtension batterie", String(V, 2) + " V : verifier le regulateur de charge.");
+#endif
+  }`],
+          ["  pinMode(PIN_BUZ, OUTPUT);", "  pinMode(PIN_BUZ, OUTPUT);\n  pinMode(PIN_CHARGES, OUTPUT); pinMode(PIN_SURPLUS, OUTPUT); pinMode(PIN_CHARGES2, OUTPUT);\n  relais(PIN_CHARGES, true); relais(PIN_SURPLUS, false); relais(PIN_CHARGES2, true);"],
+          [`+ autonomie() + "</div>";`, `+ autonomie() + "</div>";\n  s += "<div class='b'>Appareils : <b>" + String(charges ? "alimentés" : "COUPÉS") + "</b> · surplus : <b>" + String(surplus ? "en marche" : "arrêt") + "</b>" + String(PRO ? (charges2 ? " · non essentiels : alimentés" : " · non essentiels : COUPÉS") : "") + "</div>";`]]); }
+      const conception = [
+        esp ? "Mesure du courant par un shunt sur le − de la batterie : tout ce qui entre (panneaux) et sort (appareils) y passe ; l'ESP32 compte les ampères-heures et connaît l'état de charge réel. La tension d'une LiFePO4 reste presque plate entre 20 et 90 % : décider à la tension seule, c'est couper trop tôt ou trop tard." : "Mesure de tension avec la référence interne 1,1 V du Nano (stable même si le 5 V varie) et 32 lectures moyennées ; coupure confirmée pendant 10 s pour ignorer les appels de courant (démarrage d'un moteur).",
+        "Hystérésis partout : les appareils coupés ne se rallument qu'après une vraie recharge (" + (esp ? "30 %" : fr(T.rep * k, 1) + " V") + "), le surplus a 5 min de pause entre deux allumages : pas de claquements de relais.",
+        "Surplus : quand la batterie est pleine et que les panneaux produisent encore, une charge utile s'allume (pompe de remplissage, chauffe-eau 12 V, recharge d'outils) au lieu que le régulateur jette l'énergie.",
+        gros ? "Courants forts : chaque sortie passe par un relais de puissance 40 A (type automobile) commandé par un module MOSFET ; les relais de carte (10 A) ne tiendraient pas." : "Courants modestes (≤ 8 A) : relais 10 A de carte, suffisants.",
+        "Fusible de batterie (ANL / MEGA) au plus près de la borne + : en cas de court-circuit, une batterie de " + p.ah + " Ah peut débiter plusieurs centaines d'ampères ; un fusible par départ derrière.",
+        "Seuils " + (lfp ? "LiFePO4" : "plomb / AGM") + " en " + U + " V : coupure " + fr(T.coupe * k, 1) + " V, reprise " + fr(T.rep * k, 1) + " V, surplus au-dessus de " + fr(T.son * k, 1) + " V.",
+      ];
+      if (pro) conception.push("Deux étages : à 40 % les appareils non essentiels (congélateur d'appoint, déshumidificateur, chargeurs) sont coupés pour garder la lumière, la pompe d'eau et le frigo jusqu'à 15 %.");
+      const montage = [
+        "Poser le fusible ANL / MEGA au plus près du + de la batterie, puis le porte-fusible sectionneur 2 A qui alimente le coffret.",
+        esp ? "Shunt sur le câble − de la batterie, AVANT toute dérivation (le − des panneaux et des appareils doit passer par le shunt). Retirer la résistance R100 soudée sur le module INA226." : "Pont diviseur soudé au plus près de la carte (100 kΩ côté batterie, " + (U === 24 ? "3,3" : "6,8") + " kΩ côté GND, 100 nF en parallèle).",
+        "Régler le convertisseur à 5,1 V au multimètre avant de brancher la carte.",
+        gros ? "Relais 40 A : contact 30 au + (après le fusible de départ), 87 vers les appareils ; bobine 85/86 par le module MOSFET, diode 1N4007 sur la bobine." : "Module de relais : COM au + (après le fusible de départ), NO vers les appareils.",
+        "Sections des câbles de puissance selon le tableau ; cosses serties, gaine thermorétractable, câbles fixés (pas de cosse qui tourne).",
+        esp ? "Téléverser, puis à la première charge complète appuyer sur « batterie pleine » (recalage à 100 %)." : "Téléverser, puis mesurer la tension au multimètre et corriger CAL dans le programme si l'écart dépasse 0,05 V.",
+      ];
+      const essais = [["Tension mesurée par le montage vs multimètre", "± 0,05 V (corriger CAL" + (esp ? " ou le shunt" : "") + ")"], ["Alimentation de labo (ou batterie déchargée) sous le seuil de coupure", "appareils coupés après 10 s, voyant / alarme"], ["Remonter au-dessus du seuil de reprise", "appareils rallumés"]];
+      if (esp) essais.push(["Charger 5 A (lampe, chargeur) : courant affiché", "± 0,2 A, signe − en décharge (sinon SENS = −1)"], ["Batterie pleine avec soleil", "surplus allumé, coupé si le courant devient négatif"]);
+      if (pro) essais.push(["État de charge sous 40 %", "non essentiels coupés, alerte sur le téléphone"]);
+      return { batterie: U, blocs, fils, runs, extra, railAvant: [], w12: 0, conception, montage, essais, code, horsTotal: "hors batterie, panneaux et régulateur",
+        biblio: esp ? ["INA226 (Rob Tillaart)", "Adafruit SSD1306", "Adafruit GFX Library"] : [],
+        chaine: () => [[{ t: "Batterie " + U + " V\n" + p.ah + " Ah " + (lfp ? "LiFePO4" : "plomb"), c: "#d62828" }, { t: "Fusible ANL\n" + fusible(p.iCh + p.iSu + (pro ? p.iCh2 : 0)) + " A", c: "#d62828" }, { t: "Porte-fusible 2 A\n(coffret)", c: "#d62828" }, { t: "Convertisseur 5 V\n" + (esp ? "ESP32, INA226, écran" : "Nano"), c: "#f08c00" }],
+          [{ t: "+ batterie\n(après fusible ANL)", c: "#d62828" }].concat(sorties.map(([id, t, g, I]) => ({ t: (gros ? "Relais 40 A" : "Relais 10 A") + "\n" + t.split(" (")[0].toLowerCase() + " " + I + " A", c: "#c2255c" })))],
+        alertes: ["Une batterie peut débiter des centaines d'ampères : outils isolés, bijoux retirés, fusible ANL posé AVANT de raccorder le reste." + (lfp ? " LiFePO4 : la batterie doit avoir son propre BMS ; ce montage s'ajoute, il ne le remplace pas." : "")] };
+    },
+  };
+  KITS.e_moniteur_batterie = Object.assign({}, KITS.e_delestage, { params: KITS.e_delestage.params.map((d) => d.id === "niveau" ? Object.assign({}, d, { def: "confort" }) : d) });
+
+  // =====================================================================================================
+  // Porte de poulailler : Base (lumière, Nano), Confort (heures du soleil calculées, ESP32, téléphone), Pro (+ éclairage d'hiver, batterie, alertes)
+  KITS.e_porte_poulailler = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "confort", options: [["base", "Base — Nano, à la lumière du jour"], ["confort", "Confort — ESP32, horaires du soleil, téléphone"], ["pro", "Pro — + éclairage d'hiver, surveillance batterie, alertes"]] },
+      { id: "alim", label: "Alimentation", type: "sel", def: "solaire", options: [["solaire", "Panneau solaire + batterie (poulailler isolé)"], ["secteur", "Secteur (prise à proximité)"]] },
+      { id: "lat", label: "Latitude du poulailler", unit: "°", type: "num", def: 44.9, min: 41, max: 51.5, step: 0.1, si: (p) => p.niveau !== "base" },
+      { id: "lon", label: "Longitude", unit: "°", type: "num", def: 4.4, min: -5, max: 9.6, step: 0.1, si: (p) => p.niveau !== "base" },
+      { id: "dM", label: "Câble coffret → moteur et fins de course", unit: "m", type: "num", def: 1, min: 0.3, max: 10, step: 0.1 },
+      { id: "wLum", label: "Éclairage d'hiver (ruban LED)", unit: "W", type: "num", def: 4, min: 1, max: 15, si: (p) => p.niveau === "pro" },
+      { id: "auto", label: "Autonomie sans soleil", unit: "jours", type: "num", def: 5, min: 2, max: 10, si: (p) => p.alim === "solaire" },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"], ["pro", "Pro"]],
+    compare: [
+      ["Carte", "Arduino Nano", "ESP32 (Wi-Fi)", "ESP32 (Wi-Fi)"],
+      ["Quand ouvrir / fermer", "lumière stable 10 min (photorésistance)", "lever / coucher du soleil calculés, jamais avant 7 h", "idem"],
+      ["Commande", "automatique", "+ téléphone : ouvrir, fermer, manuel / auto, journal", "idem"],
+      ["Sécurités", "fins de course, moteur coupé après 15 s", "idem, porte « bloquée » signalée", "+ alerte téléphone si la porte n'a pas fermé"],
+      ["En plus", "—", "—", "éclairage d'hiver progressif (14 h de jour), batterie surveillée"],
+    ],
+    evolution: "Même moteur, même pont en H, mêmes fins de course. Base → Confort : ESP32 à la place du Nano (la photorésistance n'est plus utile). Confort → Pro : ruban LED et son module MOSFET, pont diviseur de mesure de la batterie.",
+    build(p) {
+      const esp = p.niveau !== "base", pro = p.niveau === "pro", sol = p.alim === "solaire", pin = (n, g) => esp ? "GPIO " + g : n;
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "fh", k: "fdc", side: "L", titre: "Fin de course HAUT (porte ouverte)", pins: [["C", null], ["NO", "GND"]] }); fils.push({ a: "fh.C", b: "mcu." + pin("D2", 32), t: "ON" });
+      blocs.push({ id: "fb", titre: "Fin de course BAS (porte fermée)", side: "L", pins: [["C", null], ["NO", "GND"]] }); fils.push({ a: "fb.C", b: "mcu." + pin("D3", 33), t: "ON" });
+      if (!esp) { blocs.push({ id: "ldr", k: "ldr", side: "L", titre: "Photorésistance (dehors, vers le ciel nord)", pins: [["patte 1", "+5V"], ["patte 2 + 10 kΩ vers GND", null]] }); fils.push({ a: "ldr.patte 2 + 10 kΩ vers GND", b: "mcu.A0", t: "AN" }); }
+      if (pro) { blocs.push({ id: "vb", titre: "Mesure batterie (pont 100 k / 27 k)", side: "L", pins: [["haut ← + 12 V", "+12V"], ["milieu", null], ["bas", "GND"]] }); fils.push({ a: "vb.milieu", b: "mcu.GPIO 34", t: "AN" }); }
+      blocs.push({ id: "drv", k: "drv8871", side: "R", titre: "Pont en H DRV8871", pins: [["IN1", null], ["IN2", null], ["GND", "GND"], ["VM ← +12 V", "+12V"], ["OUT1 / OUT2 → moteur", null]] }); fils.push({ a: "drv.IN1", b: "mcu." + pin("D8", 25), t: "ON" }, { a: "drv.IN2", b: "mcu." + pin("D9", 26), t: "ON" });
+      if (pro) { blocs.push({ id: "lum", k: "mosfet", side: "R", titre: "MOSFET éclairage d'hiver", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → ruban LED 12 V blanc chaud", null]] }); fils.push({ a: "lum.SIG", b: "mcu.GPIO 27", t: "PWM", lab: "lever progressif" }); }
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" }, { id: "mot", k: "motoreduc" });
+      extra.push(["Fin de course étanche (2e)", 1, 4, "microrupteur IP67 à galet", "RS, Conrad"], ["Porte guillotine (contreplaqué ou alu) + glissières en U, ficelle tressée", 1, 15, "voir la fiche du poulailler", "Würth, magasins de bricolage"]);
+      if (pro) extra.push(["Ruban LED 12 V blanc chaud " + p.wLum + " W (IP65) + diffuseur", 1, 10, "ruban LED 12 V 2700 K", "Conrad"], ["Résistances 100 kΩ et 27 kΩ (1 %)", 1, 0.5, "1 %", "RS, Conrad"]);
+      // énergie : solaire
+      const ah = (esp ? 0.05 : 0.012) * 24 + (pro ? p.wLum / 12 * 3 : 0) + 0.02, bat = Math.ceil(ah * p.auto / 0.5 / 1) , wc = Math.ceil(ah * 12 / (1.0 * 0.65) / 5) * 5;
+      const batStd = [7, 9, 12, 18, 26, 40, 60].find((x) => x >= bat) || 60, wcStd = [10, 20, 30, 50, 80, 100].find((x) => x >= wc) || 100;
+      if (sol) extra.push(["Panneau solaire " + wcStd + " Wc (dimensionné pour l'hiver)", 1, wcStd * 1.2 + 15, "panneau monocristallin 12 V", "Conrad, magasins solaire"], ["Régulateur de charge PWM 10 A avec coupure basse tension", 1, 15, "régulateur PWM 12 V 10 A", "Conrad, magasins solaire"], ["Batterie AGM 12 V " + batStd + " Ah", 1, batStd * 2.2 + 8, "batterie AGM (supporte le froid mieux que le lithium)", "Conrad, centres auto"]);
+      runs.push({ a: "Moteur (pont en H → motoréducteur)", court: "moteur", t: "dc", L: p.dM, I: 1.0, U: 12, ext: true }, { a: "Fins de course haut et bas", court: "fins de course", t: "sig", L: p.dM });
+      if (!esp) runs.push({ a: "Photorésistance (dehors)", court: "lumière", t: "sig", L: p.dM });
+      if (pro) runs.push({ a: "Ruban LED d'hiver (dans le dortoir)", court: "LED", t: "dc", L: p.dM + 1, I: p.wLum / 12, U: 12, ext: false });
+      if (sol) runs.push({ a: "Panneau → régulateur → batterie", court: "solaire", t: "dc", L: 3, I: wcStd / 17, U: 12, ext: true });
+      let code = esp ? codeDe("e_poulailler_web").replace("const float LATITUDE = 44.90, LONGITUDE = 4.40;", "const float LATITUDE = " + Number(p.lat).toFixed(2) + ", LONGITUDE = " + Number(p.lon).toFixed(2) + ";") : codeDe("e_porte_poulailler");
+      if (pro) code = repl(code, [
+        ["const unsigned long SECURITE = 15000UL; // le moteur ne tourne jamais plus de 15 s", `const unsigned long SECURITE = 15000UL; // le moteur ne tourne jamais plus de 15 s
+// ---------- fonctions Pro : alertes, batterie, éclairage d'hiver ----------
+#include <HTTPClient.h>
+const char* NTFY_SUJET = "poulailler-maison-m2t6";   // sujet secret de l'appli ntfy
+const int PIN_BAT = 34, PIN_LUM = 27;                // pont 100 k / 27 k ; module MOSFET du ruban LED
+const float JOUR_MINI = 14 * 60;                     // minutes de jour visées l'hiver (ponte)
+float vBat = 0; int lum = 0; unsigned long tAl[4] = {0};
+void ntfy(int k, const String& ti, const String& m) { if (WiFi.status() != WL_CONNECTED || (tAl[k] && millis() - tAl[k] < 6UL * 3600000UL)) return; tAl[k] = millis(); HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end(); }`],
+        [`else { etat = BLOQUEE; note("BLOCAGE à l'ouverture"); }`, `else { etat = BLOQUEE; note("BLOCAGE à l'ouverture"); ntfy(0, "Poulailler : porte bloquee", "La porte n'a pas atteint la position ouverte."); }`],
+        [`else { etat = BLOQUEE; note("BLOCAGE à la fermeture"); }`, `else { etat = BLOQUEE; note("BLOCAGE à la fermeture"); ntfy(1, "Poulailler : porte PAS fermee", "La porte n'est pas descendue : les poules sont exposees cette nuit."); }`],
+        [`  s += "</div><form action='/ouvrir'`, `  s += "<br>Batterie : " + String(vBat, 2) + " V · éclairage d'hiver : " + String(lum * 100 / 255) + " %";\n  s += "</div><form action='/ouvrir'`],
+        ["pinMode(FC_HAUT, INPUT_PULLUP); pinMode(FC_BAS, INPUT_PULLUP);", "pinMode(FC_HAUT, INPUT_PULLUP); pinMode(FC_BAS, INPUT_PULLUP);\n  pinMode(PIN_LUM, OUTPUT); analogWrite(PIN_LUM, 0);"],
+        ["  if (t.tm_yday != jourCalc) calculSoleil(t);", `  if (t.tm_yday != jourCalc) calculSoleil(t);
+  vBat = analogRead(PIN_BAT) * 3.3 / 4095.0 * (127.0 / 27.0);
+  if (vBat > 5 && vBat < 11.8) ntfy(2, "Poulailler : batterie faible", String(vBat, 2) + " V : verifier le panneau solaire (neige, ombre, salete).");
+  { int mm = t.tm_hour * 60 + t.tm_min, duree = coucher - lever, debut = coucher - (int)JOUR_MINI, v = 0;   // lumière ajoutée le matin, avant le lever
+    if (lever >= 0 && duree < JOUR_MINI && mm >= debut && mm < lever + 20) v = constrain((mm - debut) * 255 / 20, 0, 255);   // montée progressive en 20 min
+    if (vBat > 5 && vBat < 12.0) v = 0;                                                                                    // batterie faible : priorité à la porte
+    lum = v; analogWrite(PIN_LUM, v); }`]]);
+      const conception = [
+        esp ? "Pas de capteur de lumière : l'ESP32 calcule chaque jour le lever et le coucher du soleil pour la position du poulailler (" + fr(p.lat, 1) + "° N). Ouverture 30 min après le lever mais jamais avant 7 h (renards à l'aube), fermeture 30 min après le coucher, quand les poules sont rentrées." : "Photorésistance : la porte attend 10 min de lumière stable avant de bouger (un nuage noir ou les phares d'une voiture ne la déclenchent pas).",
+        "Fins de course en haut et en bas : le moteur s'arrête dès la position atteinte, et quoi qu'il arrive au bout de 15 s (ficelle cassée, porte coincée) ; la porte est alors signalée « bloquée » et le mode automatique s'arrête.",
+        "Pont en H DRV8871 : protégé contre la surchauffe et la surintensité, il coupe tout seul si le moteur force (contrairement au vieux L298N qui chauffe et perd 2 V).",
+        "Porte guillotine verticale tirée par une ficelle : si la ficelle casse, la porte tombe et se FERME (sécurité positive : les poules restent protégées).",
+      ];
+      if (sol) conception.push("Énergie : ≈ " + fr(ah, 2) + " Ah par jour. Batterie AGM " + batStd + " Ah pour " + p.auto + " jours sans soleil (décharge limitée à 50 %), panneau " + wcStd + " Wc calculé pour le mois de décembre (≈ 1 h de plein soleil équivalent). AGM plutôt que lithium : elle se recharge sous 0 °C.");
+      if (pro) conception.push("Éclairage d'hiver : quand le jour dure moins de 14 h, un ruban LED blanc chaud s'allume le matin et monte en 20 min, comme une aube ; la ponte continue l'hiver. Jamais le soir : les poules doivent se coucher à la tombée du jour pour rentrer avant la fermeture.", "Alerte « porte pas fermée » : la seule qui compte vraiment, une nuit porte ouverte suffit à un renard.");
+      const montage = ["Monter la porte guillotine dans ses glissières, enrouler la ficelle sur le tambour du motoréducteur (2–3 tours d'avance).", "Fins de course : le haut actionné par la porte ouverte, le bas par la porte fermée ; contacts C et NO, NO au GND commun.", "Coffret IP65 sur le côté abrité du poulailler, presse-étoupes en bas ; " + (sol ? "panneau orienté plein sud, incliné à 60° (soleil d'hiver), au-dessus de la neige." : "alimentation par un circuit extérieur protégé 30 mA."), "Régler le convertisseur à 5,1 V avant de brancher la carte.", "Câbler selon le schéma, puis téléverser le programme (position déjà renseignée).", "Premier essai porte décrochée : vérifier le sens de rotation (inverser les fils du moteur si besoin)."];
+      const essais = [["Sortie du convertisseur (carte débranchée)", "5,05 à 5,15 V"], ["Ouverture / fermeture complètes", "arrêt net sur chaque fin de course, moins de 15 s"], ["Débrancher un fin de course pendant une manœuvre", "arrêt au bout de 15 s, porte « BLOQUÉE »"]];
+      if (!esp) essais.push(["Cacher la photorésistance 10 min", "la porte se ferme"]);
+      if (esp) essais.push(["Page web : heures d'ouverture et de fermeture du jour", "lever / coucher conformes à un éphéméride (± 5 min)"]);
+      if (pro) essais.push(["Bloquer la porte à la main pendant la fermeture", "alerte « porte pas fermée » sur le téléphone"], ["Tension batterie affichée vs multimètre", "± 0,1 V"]);
+      return { batterie: sol ? 12 : 0, blocs, fils, runs, extra, w12: sol ? 0 : 12 + (pro ? p.wLum : 0), conception, montage, essais, code, horsTotal: "hors porte et poulailler", biblio: [],
+        chaine: (r) => [(sol ? [{ t: "Panneau " + wcStd + " Wc", c: "#d62828" }, { t: "Régulateur PWM\n10 A", c: "#d62828" }, { t: "Batterie AGM\n12 V " + batStd + " Ah", c: "#d62828" }, { t: "Porte-fusible 2 A\n(coffret)", c: "#d62828" }] : [{ t: "Secteur 230 V\n(circuit extérieur 30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur\n2 A courbe C", c: "#8b5a2b" }, { t: "Alimentation 12 V\n" + r.alim[0].split(" (")[0].replace("Mean Well ", ""), c: "#d62828" }, { t: "Fusible " + fr(r.fus12, 2) + " A", c: "#d62828" }]).concat([{ t: "Pont en H\nmoteur 12 V", c: "#c2255c" }, { t: "Convertisseur 5 V\n" + (esp ? "ESP32" : "Nano"), c: "#f08c00" }])],
+        alertes: ["Wi-Fi au poulailler (Confort, Pro) : le tester avec le téléphone à l'endroit du coffret ; si le signal est faible, un répéteur extérieur ou le niveau Base."] };
+    },
+  };
+  KITS.e_poulailler_web = Object.assign({}, KITS.e_porte_poulailler, { params: KITS.e_porte_poulailler.params.map((d) => d.id === "niveau" ? Object.assign({}, d, { def: "confort" }) : d) });
+  // =====================================================================================================
+  // patch commun : passer un programme Nano « capteurs + sorties » sur ESP32 avec page web d'état et alertes ntfy
+  const webESP = (titre, sujet) => `#include <WiFi.h>
+#include <WebServer.h>
+#include <HTTPClient.h>
+const char* WIFI_NOM = "MaBox";              // ton Wi-Fi
+const char* WIFI_MDP = "motdepasse";
+const char* NTFY_SUJET = "${sujet}";   // sujet secret de l'appli ntfy (téléphone)
+WebServer web(80); String etatWeb = "démarrage"; unsigned long tAl[6] = {0};
+void ntfy(int k, const String& ti, const String& m) { if (WiFi.status() != WL_CONNECTED || (tAl[k] && millis() - tAl[k] < 3UL * 3600000UL)) return; tAl[k] = millis(); HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end(); }
+void pageWeb() { web.send(200, "text/html; charset=utf-8", "<!doctype html><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=15><title>${titre}</title><body style='font-family:sans-serif;max-width:480px;margin:auto;padding:10px'><h2>${titre}</h2><div style='font-size:18px;line-height:1.6'>" + etatWeb + "</div></body>"); }
+void wifiDemarre() { WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(WIFI_NOM, WIFI_MDP); for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) { WiFi.mode(WIFI_AP); WiFi.softAP("${titre.replace(/[^A-Za-z]/g, "")}", "atelier2024"); } web.on("/", pageWeb); web.begin(); }
+// attente qui laisse répondre la page web
+void attendre(unsigned long ms) { unsigned long t0 = millis(); while (millis() - t0 < ms) { web.handleClient(); delay(5); } }
+`;
+
+  // =====================================================================================================
+  // Serre / châssis autonome
+  KITS.e_serre = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "confort", options: [["base", "Base — Nano, autonome"], ["confort", "Confort — ESP32, page web, alertes gel / surchauffe"], ["pro", "Pro — + arrosage goutte-à-goutte selon le sol"]] },
+      { id: "wVent", label: "Ventilateur 12 V", unit: "W", type: "num", def: 6, min: 2, max: 60 },
+      { id: "brume", label: "Brumisation", type: "sel", def: "oui", options: [["oui", "Oui (pompe 12 V + buses)"], ["non", "Non"]] },
+      { id: "wBrume", label: "Pompe de brumisation 12 V", unit: "W", type: "num", def: 30, min: 5, max: 80, si: (p) => p.brume === "oui" },
+      { id: "hg", label: "Chauffage hors-gel", type: "sel", def: "230", options: [["230", "Radiateur 230 V (secteur obligatoire)"], ["non", "Aucun"]] },
+      { id: "wHg", label: "Puissance du radiateur hors-gel", unit: "W", type: "num", def: 1000, min: 200, max: 3000, si: (p) => p.hg === "230" },
+      { id: "dS", label: "Distance coffret → capteurs et ventilateur", unit: "m", type: "num", def: 3, min: 0.5, max: 20, step: 0.5 },
+      { id: "place", label: "Coffret : prévoir la place pour évoluer", type: "sel", def: "oui", options: [["oui", "Oui : taille du niveau Pro"], ["non", "Non : juste ce niveau"]] },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"], ["pro", "Pro"]],
+    compare: [
+      ["Carte", "Arduino Nano", "ESP32 (Wi-Fi)", "ESP32 (Wi-Fi)"],
+      ["Climat", "ventilation progressive 25 → 32 °C, ventilation si humide, brumisation chaud et sec, hors-gel", "idem", "idem"],
+      ["Alarmes", "buzzer : gel, surchauffe, capteur absent", "+ téléphone", "+ téléphone"],
+      ["Suivi", "moniteur série, mini / maxi 24 h", "page web : T, HR, ventilation, mini / maxi", "idem + humidité du sol"],
+      ["Arrosage", "—", "—", "goutte-à-goutte quand le sol est sec (vanne 12 V)"],
+    ],
+    evolution: "Même coffret, mêmes capteurs, mêmes sorties. Base → Confort : ESP32 à la place du Nano. Confort → Pro : capteur de sol et électrovanne 12 V du goutte-à-goutte.",
+    build(p) {
+      const esp = p.niveau !== "base", pro = p.niveau === "pro", br = p.brume === "oui", hg = p.hg === "230", V = esp ? "3V3" : "+5V", pin = (n, g) => esp ? "GPIO " + g : n;
+      const blocs = [], fils = [], runs = [], extra = [], railAvant = [];
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "dht", titre: "DHT22 / AM2302 (abri ventilé, à l'ombre)", side: "L", pins: [["VCC", V], ["GND", "GND"], ["DATA (10 kΩ vers " + V + ")", null]] }); fils.push({ a: "dht.DATA (10 kΩ vers " + V + ")", b: "mcu." + pin("D2", 4), t: "DATA" });
+      if (pro) { blocs.push({ id: "sol", k: "solcap", side: "L", titre: "Capteur d'humidité du sol", pins: [["VCC", V], ["GND", "GND"], ["AOUT", null]] }); fils.push({ a: "sol.AOUT", b: "mcu.GPIO 34", t: "AN" }); }
+      blocs.push({ id: "ven", k: "mosfet", side: "R", titre: "MOSFET ventilateur " + p.wVent + " W", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → ventilateur (diode)", null]] }); fils.push({ a: "ven.SIG", b: "mcu." + pin("D9", 25), t: "PWM", lab: "vitesse" });
+      if (br) { blocs.push({ id: "bru", k: "mosfet", side: "R", titre: "MOSFET pompe de brumisation", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → pompe (diode)", null]] }); fils.push({ a: "bru.SIG", b: "mcu." + pin("D7", 26), t: "ON" }); }
+      if (hg) { blocs.push({ id: "hg", k: "ssr", side: "R", titre: "Relais statique → contacteur hors-gel", pins: [["entrée +", null], ["entrée −", "GND"], ["sortie 1 ← L (disj. 2 A)", "L"], ["sortie 2 → bobine A1 contacteur", null]] }); fils.push({ a: "hg.entrée +", b: "mcu." + pin("D8", 27), t: "ON" });
+        blocs.push({ id: "ct", k: "contacteur", titre: "Contacteur 25 A bobine 230 V (hors-gel)" }); const In = p.wHg / 230; railAvant.push({ nom: "Disjoncteur 1P+N " + (In > 8 ? 16 : 10) + " A courbe C (hors-gel)", din: 1, c: "#ffe3e3" }); extra.push(["Disjoncteur 1P+N " + (In > 8 ? 16 : 10) + " A courbe C (hors-gel)", 1, 12, "Hager MFN7" + (In > 8 ? 16 : 10), "Würth, Legallais, Rexel"], ["Radiateur hors-gel " + p.wHg + " W IP24 (ou câble chauffant de serre)", 1, 45, "convecteur IP24 avec thermostat de sécurité", "magasins de bricolage"]);
+        runs.push({ a: "Radiateur hors-gel 230 V", court: "hors-gel", t: "ac", L: p.dS, I: In, prot: "disjoncteur " + (In > 8 ? 16 : 10) + " A du coffret (via le contacteur)" }); }
+      if (pro) { blocs.push({ id: "vg", k: "mosfet", side: "R", titre: "MOSFET électrovanne goutte-à-goutte", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → vanne 12 V (diode)", null]] }); fils.push({ a: "vg.SIG", b: "mcu.GPIO 13", t: "ON", lab: "arrosage" }); blocs.push({ id: "va", k: "vanne12", titre: "Électrovanne 12 V (goutte-à-goutte)" }); runs.push({ a: "Capteur de sol + électrovanne", court: "sol/vanne", t: "dc", L: p.dS, I: 0.6, U: 12, ext: true }); }
+      blocs.push({ id: "bz", k: "buzzer", side: "R", titre: "Buzzer (alarme)", pins: [["+", null], ["−", "GND"]] }); fils.push({ a: "bz.+", b: "mcu." + pin("D6", 14), t: "ON" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      extra.push(["Capteur DHT22 / AM2302 + abri ventilé (coupelles blanches)", 1, 8, "AM2302 câblé", "Conrad"], ["Ventilateur 12 V " + p.wVent + " W (extracteur ou 120 mm IP55)", 1, 12, "ventilateur IP55", "Conrad"], ["Diodes 1N5822 (roue libre), résistance 10 kΩ", 1, 1, "assortiment", "RS, Conrad"]);
+      if (br) extra.push(["Pompe de brumisation 12 V + buses + tuyau 6 mm", 1, 25, "pompe à membrane 12 V", "Conrad, jardineries"]);
+      runs.push({ a: "Ventilateur 12 V", court: "ventilateur", t: "dc", L: p.dS, I: p.wVent / 12, U: 12, ext: true }, { a: "Capteur DHT22 (abri, au centre de la serre)", court: "capteur", t: "sig", L: p.dS });
+      if (br) runs.push({ a: "Pompe de brumisation 12 V", court: "brume", t: "dc", L: p.dS, I: p.wBrume / 12, U: 12, ext: true });
+      let code = repl(codeDe("e_serre"), [["const bool RELAIS_ACTIF_BAS = true;", "const bool RELAIS_ACTIF_BAS = false;   // modules MOSFET et relais statique : actifs à l'état haut"]]);
+      if (esp) code = repl(code, [
+        ["#include <DHT.h>", "#include <DHT.h>\n" + webESP("Serre", "serre-maison-w5r2") + (pro ? "#define PRO 1\nconst int PIN_SOL = 34, PIN_VANNE = 13;   // capteur de sol, électrovanne goutte-à-goutte\nconst int SOL_SEC = 2800, SOL_HUMIDE = 1200, SOL_ARROSE = 35, SOL_STOP = 55;   // calibrage (valeurs brutes) et seuils en %\nbool arrose = false; int solPct = -1;\n" : "")],
+        ["const int PIN_DHT = 2;", "const int PIN_DHT = 4;"], ["const int PIN_VENTIL = 9;", "const int PIN_VENTIL = 25;"], ["const int PIN_BRUME = 7;", "const int PIN_BRUME = 26;"], ["const int PIN_HORSGEL = 8;", "const int PIN_HORSGEL = 27;"], ["const int PIN_BUZ = 6;", "const int PIN_BUZ = 14;"],
+        ["  Serial.begin(9600);\n  tBrume = millis() - BRUME_PAUSE;", "  Serial.begin(115200);\n  tBrume = millis() - BRUME_PAUSE;\n  wifiDemarre();" + (pro ? "\n  pinMode(PIN_VANNE, OUTPUT); digitalWrite(PIN_VANNE, LOW);" : "")],
+        ["    delay(2000); return;", "    etatWeb = \"<b>Capteur DHT22 illisible</b> : vérifier le câblage.\"; ntfy(0, \"Serre : capteur en panne\", \"Le capteur ne repond plus : ventilation a 50 %.\"); attendre(2000); return;"],
+        ["  delay(2000);                                     // le DHT22 ne se lit pas plus d'une fois toutes les 2 s", `  if (T < T_ALARME_BAS + 1) ntfy(1, "Serre : gel", "Il fait " + String(T, 1) + " C dans la serre" + String(horsGel ? " (hors-gel en marche)." : "."));
+  if (T > T_ALARME_HAUT) ntfy(2, "Serre : surchauffe", String(T, 1) + " C : ouvrir les portes / ombrer.");` + (pro ? `
+  solPct = constrain(map(analogRead(PIN_SOL), SOL_SEC, SOL_HUMIDE, 0, 100), 0, 100);
+  if (!arrose && solPct < SOL_ARROSE && T > 5) { arrose = true; digitalWrite(PIN_VANNE, HIGH); }          // pas d'arrosage quand il gèle
+  if (arrose && (solPct > SOL_STOP || T <= 5)) { arrose = false; digitalWrite(PIN_VANNE, LOW); }` : "") + `
+  etatWeb = "Température <b>" + String(T, 1) + " °C</b> · humidité <b>" + String(H, 0) + " %</b><br>Ventilation " + String(pwm * 100 / 255) + " %" + String(brume ? " · brumisation" : "") + String(horsGel ? " · <b>hors-gel en marche</b>" : "") + "<br>Mini / maxi 24 h : " + String(tMin, 1) + " / " + String(tMax, 1) + " °C"` + (pro ? ` + "<br>Sol : " + String(solPct) + " %" + String(arrose ? " · <b>arrosage</b>" : "")` : "") + `;
+  attendre(2000);                                  // le DHT22 ne se lit pas plus d'une fois toutes les 2 s`]]);
+      const conception = [
+        "Ventilation progressive (de 30 % à 25 °C jusqu'à 100 % à 32 °C) plutôt que tout ou rien : moins de bruit, moins de chocs thermiques pour les plantes, moins de consommation.",
+        "Ventilation aussi quand l'humidité dépasse 85 % : c'est ce qui évite mildiou et botrytis, plus encore que la chaleur.",
+        br ? "Brumisation seulement s'il fait chaud ET sec (28 °C, moins de 45 %), par impulsions de 10 s toutes les 5 min maxi : on rafraîchit sans détremper." : "",
+        hg ? "Hors-gel par un radiateur 230 V commandé par un contacteur (jamais par un relais de carte), protégé par son disjoncteur ; marche sous 2 °C, arrêt à 4,5 °C ; la ventilation est coupée pendant le chauffage." : "Sans hors-gel : l'alarme prévient (buzzer" + (esp ? ", téléphone" : "") + ") pour voiler les semis à temps.",
+        "Capteur DHT22 dans un abri ventilé à l'ombre, au centre de la serre : au soleil il mesure 10 °C de trop. S'il ne répond plus, la ventilation passe à 50 % par sécurité.",
+        "Toutes les sorties 12 V par modules MOSFET (vitesse variable pour le ventilateur), diode de roue libre sur chaque moteur et vanne.",
+      ].filter(Boolean);
+      if (esp) conception.push("Page web d'état (T, HR, ventilation, mini / maxi) et alertes sur le téléphone : gel, surchauffe, capteur en panne. Sans box, l'ESP32 crée son propre Wi-Fi.");
+      if (pro) conception.push("Goutte-à-goutte : la vanne s'ouvre sous 35 % d'humidité du sol et se ferme à 55 % ; jamais quand il gèle (tuyaux et vanne protégés).");
+      const montage = ["Coffret IP65 dans la serre, à l'ombre et à l'abri des projections de la brumisation, presse-étoupes en bas.", "Rail : " + (hg ? "disjoncteurs, contacteur et relais statique du hors-gel en haut, " : "") + "alimentation, carte et modules MOSFET, bornes de départ en bas.", "Régler le convertisseur à 5,1 V avant de brancher la carte.", "Câbler selon le schéma ; diode 1N5822 aux bornes du ventilateur et de la pompe (cathode côté +).", "Capteur DHT22 dans son abri (coupelles blanches empilées), à hauteur des plantes, au centre de la serre.", "Ventilateur en haut du pignon opposé à l'entrée d'air (l'air chaud monte) ; grille anti-insectes.", "Téléverser le programme, puis faire les essais."];
+      const essais = [["Sortie du convertisseur (carte débranchée)", "5,05 à 5,15 V"], ["Souffler de l'air chaud (sèche-cheveux) sur le capteur", "ventilation qui monte progressivement" + (br ? ", brumisation si l'air est sec" : "")], ["Débrancher le capteur", "ventilation à 50 %, bip" + (esp ? ", alerte téléphone" : "")]];
+      if (hg) essais.push(["Capteur au congélateur (sachet) quelques minutes", "le contacteur colle sous 2 °C, retombe à 4,5 °C"]);
+      if (pro) essais.push(["Capteur de sol à l'air puis dans l'eau", "vanne ouverte puis fermée"]);
+      return { blocs, fils, runs, extra, railAvant, w12: p.wVent + (br ? p.wBrume : 0) + (pro ? 6 : 0), conception, montage, essais, code, biblio: ["DHT sensor library (Adafruit)", "Adafruit Unified Sensor"], horsTotal: "hors serre et tuyaux",
+        chaine: (r) => { const rows = [[{ t: "Secteur 230 V\nL, N, PE (30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur\n2 A courbe C", c: "#8b5a2b" }, { t: "Alimentation 12 V\n" + r.alim[0].split(" (")[0].replace("Mean Well ", ""), c: "#d62828" }, { t: "Fusible " + fr(r.fus12, 2) + " A\n+12 V", c: "#d62828" }, { t: "MOSFET\nventilateur" + (br ? ", brume" : "") + (pro ? ", vanne" : ""), c: "#d62828" }, { t: "Convertisseur 5 V\n" + (esp ? "ESP32" : "Nano"), c: "#f08c00" }]];
+          if (hg) rows.push([{ t: "Disjoncteur\n" + (p.wHg / 230 > 8 ? 16 : 10) + " A courbe C", c: "#8b5a2b" }, { t: "Contacteur 25 A\nbobine ← relais statique", c: "#c2255c" }, { t: "Radiateur hors-gel\n" + p.wHg + " W", c: "#8b5a2b" }]);
+          return rows; },
+        alertes: ["Serre humide : coffret IP65, presse-étoupes en bas, différentiel 30 mA en amont, radiateur IP24 minimum, rien de 230 V à portée de la brumisation."] };
+    },
+  };
+
+  // =====================================================================================================
+  // Ventilation intelligente de cave
+  KITS.e_ventil_cave = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, autonome"], ["confort", "Confort — ESP32, page web, alertes gel / cave trop chaude"]] },
+      { id: "vent", label: "Ventilateur", type: "sel", def: "12", options: [["12", "12 V (120 mm ou extracteur 12 V)"], ["230", "Extracteur 230 V"]] },
+      { id: "wV", label: "Puissance du ventilateur", unit: "W", type: "num", def: 8, min: 2, max: 150 },
+      { id: "cible", label: "Température visée dans la cave", unit: "°C", type: "num", def: 4, min: 1, max: 14, step: 0.5 },
+      { id: "dExt", label: "Câble coffret → capteur extérieur", unit: "m", type: "num", def: 8, min: 1, max: 20 },
+      { id: "dV", label: "Câble coffret → ventilateur", unit: "m", type: "num", def: 3, min: 0.5, max: 20, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"]],
+    compare: [["Carte", "Arduino Nano", "ESP32 (Wi-Fi)"], ["Décision", "air dehors plus frais d'au moins 2 °C, pas trop sec, jamais sous 1 °C", "idem"], ["Aération", "15 min d'air neuf par jour au minimum (éthylène, odeurs)", "idem"], ["Suivi", "moniteur série", "page web dedans / dehors + alertes gel et cave trop chaude"]],
+    evolution: "Même coffret, mêmes capteurs, même ventilateur : on remplace seulement le Nano par l'ESP32.",
+    build(p) {
+      const esp = p.niveau === "confort", v230 = p.vent === "230", V = esp ? "3V3" : "+5V", pin = (n, g) => esp ? "GPIO " + g : n;
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "di", titre: "DHT22 dedans (centre de la cave)", side: "L", pins: [["VCC", V], ["GND", "GND"], ["DATA (10 kΩ vers " + V + ")", null]] }); fils.push({ a: "di.DATA (10 kΩ vers " + V + ")", b: "mcu." + pin("D2", 4), t: "DATA" });
+      blocs.push({ id: "de", titre: "DHT22 dehors (abri, face nord)", side: "L", pins: [["VCC", V], ["GND", "GND"], ["DATA (10 kΩ vers " + V + ")", null]] }); fils.push({ a: "de.DATA (10 kΩ vers " + V + ")", b: "mcu." + pin("D3", 16), t: "DATA" });
+      if (v230) { blocs.push({ id: "out", k: "ssr", side: "R", titre: "Relais statique → extracteur 230 V", pins: [["entrée +", null], ["entrée −", "GND"], ["sortie 1 ← L (disj. 2 A)", "L"], ["sortie 2 → extracteur", null]] }); runs.push({ a: "Extracteur 230 V", court: "extracteur", t: "ac", L: p.dV, I: p.wV / 230, prot: "disjoncteur 2 A du coffret (via le relais statique)" }); }
+      else { blocs.push({ id: "out", k: "mosfet", side: "R", titre: "MOSFET ventilateur 12 V", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → ventilateur (diode)", null]] }); runs.push({ a: "Ventilateur 12 V", court: "ventilateur", t: "dc", L: p.dV, I: p.wV / 12, U: 12, ext: true }); }
+      fils.push({ a: v230 ? "out.entrée +" : "out.SIG", b: "mcu." + pin("D7", 25), t: "ON" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      runs.push({ a: "Capteur extérieur (sous abri, à l'ombre)", court: "dehors", t: "sig", L: p.dExt });
+      extra.push(["Capteurs DHT22 / AM2302 câblés + abri pour celui de dehors", 2, 7, "AM2302", "Conrad"], ["Gaine Ø 100 + grille anti-rongeurs + clapet anti-retour", 1, 25, "gaine PVC Ø 100", "magasins de bricolage"], [v230 ? "Extracteur 230 V " + p.wV + " W" : "Ventilateur 12 V " + p.wV + " W", 1, v230 ? 35 : 12, v230 ? "extracteur de conduit Ø 100" : "ventilateur 120 mm IP55", "magasins de bricolage, Conrad"]);
+      let code = repl(codeDe("e_ventil_cave"), [["const bool RELAIS_ACTIF_BAS = true;", "const bool RELAIS_ACTIF_BAS = false;   // module MOSFET ou relais statique : actif à l'état haut"], ["const float T_CIBLE = 4.0;", "const float T_CIBLE = " + Number(p.cible).toFixed(1) + ";"]]);
+      if (esp) code = repl(code, [["#include <DHT.h>", "#include <DHT.h>\n" + webESP("Cave", "cave-maison-n7c4")], ["DHT dedans(2, DHT22), dehors(3, DHT22);", "DHT dedans(4, DHT22), dehors(16, DHT22);"], ["const int PIN_VENTIL = 7;", "const int PIN_VENTIL = 25;"],
+        ["void setup() { pinMode(PIN_VENTIL, OUTPUT); relais(false); dedans.begin(); dehors.begin(); Serial.begin(9600); tFin = millis() - PAUSE; }", "void setup() { pinMode(PIN_VENTIL, OUTPUT); relais(false); dedans.begin(); dehors.begin(); Serial.begin(115200); tFin = millis() - PAUSE; wifiDemarre(); }"],
+        ["  if (isnan(ti) || isnan(te)) { relais(false); Serial.println(\"Capteur illisible\"); delay(5000); return; }", "  if (isnan(ti) || isnan(te)) { relais(false); etatWeb = \"<b>Capteur illisible</b>\"; ntfy(0, \"Cave : capteur en panne\", \"Ventilation arretee.\"); attendre(5000); return; }"],
+        ["  delay(10000);", "  if (ti < 1.0) ntfy(1, \"Cave : risque de gel\", \"Il fait \" + String(ti, 1) + \" C dans la cave : proteger les legumes.\");\n  if (ti > T_CIBLE + 6 && te >= ti) ntfy(2, \"Cave trop chaude\", String(ti, 1) + \" C dedans, \" + String(te, 1) + \" C dehors : rien a faire tant que l'air dehors n'est pas plus frais.\");\n  etatWeb = \"Cave <b>\" + String(ti, 1) + \" °C</b> · \" + String(hi, 0) + \" %<br>Dehors \" + String(te, 1) + \" °C · \" + String(he, 0) + \" %<br>Ventilation : <b>\" + String(marche ? \"EN MARCHE\" : \"arrêt\") + \"</b>\";\n  attendre(10000);"]]);
+      return { blocs, fils, runs, extra, w12: v230 ? 0 : p.wV, code, biblio: ["DHT sensor library (Adafruit)", "Adafruit Unified Sensor"], horsTotal: "hors gaines et maçonnerie",
+        conception: ["Deux capteurs, dedans et dehors : on ne fait entrer l'air que s'il refroidit vraiment la cave (au moins 2 °C plus frais), jamais s'il la ferait geler (sous 1 °C), et pas s'il est trop sec (légumes qui flétrissent) sauf s'il est beaucoup plus frais.", "2 h de marche au maximum puis 30 min de pause ; 15 min d'air neuf par jour au minimum (les fruits dégagent de l'éthylène qui fait mûrir le reste).", "Cible " + fr(p.cible, 1) + " °C (légumes racines, pommes : 2–5 °C ; vin : 10–14 °C).", v230 ? "Extracteur 230 V par un relais statique (charge de quelques dizaines de watts), protégé par le disjoncteur 2 A du coffret." : "Ventilateur 12 V par module MOSFET, diode de roue libre.", "Capteur extérieur sous abri, face nord : au soleil il croirait l'air chaud."].concat(esp ? ["Page web dedans / dehors et alertes : gel dans la cave, capteur en panne, cave trop chaude."] : []),
+        montage: ["Gaine d'entrée en bas de la cave (air frais lourd), sortie en haut à l'opposé ; grilles anti-rongeurs.", "Coffret dans la cave, au sec, presse-étoupes en bas.", "Régler le convertisseur à 5,1 V avant de brancher la carte.", "Câbler selon le schéma ; capteur extérieur en câble blindé, blindage au GND côté coffret.", "Téléverser le programme et faire les essais."],
+        essais: [["Sortie du convertisseur (carte débranchée)", "5,05 à 5,15 V"], ["Capteur extérieur au réfrigérateur (sachet) quelques minutes", "la ventilation démarre si la cave est au-dessus de la cible"], ["Débrancher un capteur", "ventilation arrêtée" + (esp ? ", alerte téléphone" : "")]],
+        chaine: (r) => [[{ t: "Secteur 230 V\nL, N, PE (30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur\n2 A courbe C", c: "#8b5a2b" }, { t: "Alimentation 12 V\n" + r.alim[0].split(" (")[0].replace("Mean Well ", ""), c: "#d62828" }, { t: "Fusible " + fr(r.fus12, 2) + " A", c: "#d62828" }, { t: v230 ? "Relais statique\nextracteur 230 V" : "MOSFET\nventilateur 12 V", c: "#c2255c" }, { t: "Convertisseur 5 V\n" + (esp ? "ESP32" : "Nano"), c: "#f08c00" }]],
+        alertes: [] };
+    },
+  };
+
+  // =====================================================================================================
+  // Détecteur de fuite d'eau avec coupure
+  KITS.e_fuite_eau = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — 4 sondes, coupure, alertes"], ["pro", "Pro — + débitmètre : fuites lentes, robinet oublié, chasse qui coule"]] },
+      { id: "vanne", label: "Vanne de coupure", type: "sel", def: "bille", options: [["bille", "Vanne motorisée à bille 12 V (conseillé)"], ["ev", "Électrovanne 12 V normalement ouverte"]] },
+      { id: "dn", label: "Diamètre de l'arrivée d'eau", type: "sel", def: "20", options: [["15", "½\" (DN 15)"], ["20", "¾\" (DN 20)"], ["25", "1\" (DN 25)"]] },
+      { id: "dS", label: "Câble coffret → sondes (la plus loin)", unit: "m", type: "num", def: 10, min: 1, max: 30 },
+      { id: "dV", label: "Câble coffret → vanne (compteur)", unit: "m", type: "num", def: 5, min: 0.5, max: 30, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Détection", "4 sondes au sol (évier, chauffe-eau, lave-linge, cave)", "+ débit continu anormal mesuré au compteur"], ["Réaction", "coupe l'eau, buzzer, alerte téléphone, rappel toutes les 15 min", "idem"], ["Réarmement", "bouton (sondes sèches)", "idem"], ["Test", "message chaque semaine", "+ manœuvre de la vanne chaque mois (évite le grippage)"]],
+    evolution: "Même coffret, mêmes sondes, même vanne : Pro ajoute le débitmètre sur l'arrivée d'eau.",
+    build(p) {
+      const pro = p.niveau === "pro", bille = p.vanne === "bille";
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      [32, 33, 34, 35].forEach((g, i) => { blocs.push({ id: "s" + i, titre: "Sonde " + (i + 1) + " (" + ["évier", "chauffe-eau", "lave-linge", "cave"][i] + ")", side: "L", pins: [["fil inox 1 (1 MΩ vers 3V3)", null], ["fil inox 2", "GND"]] }); fils.push({ a: "s" + i + ".fil inox 1 (1 MΩ vers 3V3)", b: "mcu.GPIO " + g, t: "AN" }); });
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton « réarmer »", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu.GPIO 27", t: "ON" });
+      if (pro) { blocs.push({ id: "deb", k: "debit", titre: "Débitmètre " + (p.dn === "15" ? "½\"" : p.dn === "20" ? "¾\"" : "1\"") + " (après le compteur)", side: "L", pins: [["rouge", "+5V"], ["noir", "GND"], ["jaune → pont 10 k / 20 k", null]] }); fils.push({ a: "deb.jaune → pont 10 k / 20 k", b: "mcu.GPIO 14", t: "DATA" }); }
+      blocs.push({ id: "out", k: "relais1", side: "R", titre: bille ? "Relais → vanne à bille (fermeture)" : "Relais → électrovanne NO", pins: [["IN", null], ["VCC", "+5V"], ["GND", "GND"], ["COM ← +12 V (fusible)", "+12V"], [bille ? "NO → fil « fermer » de la vanne" : "NO → électrovanne", null]] }); fils.push({ a: "out.IN", b: "mcu.GPIO 26", t: "ON", lab: "fermer l'eau" });
+      blocs.push({ id: "bz", k: "buzzer", side: "R", titre: "Buzzer", pins: [["+", null], ["−", "GND"]] }); fils.push({ a: "bz.+", b: "mcu.GPIO 25", t: "ON" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      extra.push([bille ? "Vanne motorisée à bille 12 V 3 fils (CR05), " + p.dn + " mm, raccords" : "Électrovanne 12 V normalement ouverte " + p.dn + " mm", 1, bille ? 30 : 25, bille ? "vanne CR05 3 fils (ouvre / ferme à fin de course)" : "électrovanne NO laiton", "Conrad, Amazon, négoces plomberie"], ["Sondes : plaquettes avec 2 vis inox écartées de 5 mm + résistances 1 MΩ", 4, 1.5, "à fabriquer", "Würth (vis inox)"]);
+      runs.push({ a: "Sondes de fuite (câble 2 fils, en étoile)", court: "sondes", t: "sig", L: p.dS }, { a: "Vanne de coupure 12 V", court: "vanne", t: "dc", L: p.dV, I: bille ? 0.2 : 0.6, U: 12, ext: false });
+      if (pro) runs.push({ a: "Débitmètre (après le compteur)", court: "débit", t: "sig", L: p.dV });
+      let code = codeDe("e_fuite_eau");
+      code = repl(code, [["const bool RELAIS_ACTIF_BAS = true;", "const bool RELAIS_ACTIF_BAS = true;   // module relais à optocoupleur : actif à l'état bas"]]);
+      if (pro) code = repl(code, [
+        ["const int PIN_BUZ = 25, PIN_RESET = 27;            // buzzer, bouton « réarmer » (rouvre l'eau)", `const int PIN_BUZ = 25, PIN_RESET = 27;            // buzzer, bouton « réarmer » (rouvre l'eau)
+// ---------- Pro : débitmètre sur l'arrivée d'eau ----------
+const int PIN_DEBIT = 14;                          // débitmètre après le compteur (pont 10 k / 20 k)
+const float IMP_PAR_L = ${p.dn === "15" ? 450 : p.dn === "20" ? 396 : 300}.0;            // à étalonner avec un seau de 10 L
+const float DEBIT_CONTINU_MIN = 120;               // de l'eau coule SANS ARRÊT depuis 2 h : fuite, robinet ou chasse qui coule
+const float GROS_DEBIT_L = 300;                    // plus de 300 L d'un coup sans pause : tuyau éclaté ou robinet oublié
+volatile unsigned long impulsions = 0; void IRAM_ATTR compte() { impulsions++; }
+unsigned long tCoule = 0, tMensuel = 0; float litresSuite = 0, debitL = 0;`],
+        ["  for (int i = 0; i < NS; i++) pinMode(SONDE[i], INPUT);", "  for (int i = 0; i < NS; i++) pinMode(SONDE[i], INPUT);\n  pinMode(PIN_DEBIT, INPUT); attachInterrupt(digitalPinToInterrupt(PIN_DEBIT), compte, FALLING); tMensuel = millis();"],
+        ["  digitalWrite(PIN_BUZ, alarme && (millis() / 400) % 2);", `  { static unsigned long tm = 0; if (millis() - tm >= 10000) { float dtm = (millis() - tm) / 60000.0; tm = millis(); noInterrupts(); unsigned long n = impulsions; impulsions = 0; interrupts();
+      float l = n / IMP_PAR_L; debitL = l / dtm;
+      if (debitL > 0.05) { if (!tCoule) tCoule = millis(); litresSuite += l; } else { tCoule = 0; litresSuite = 0; }
+      if (!alarme && tCoule && millis() - tCoule > (unsigned long)DEBIT_CONTINU_MIN * 60000UL) { alarme = true; vanneFermee(true); tRappel = millis(); envoie("Eau qui coule sans arret", "Depuis " + String((int)DEBIT_CONTINU_MIN) + " min (" + String(debitL, 1) + " L/min) : fuite, chasse d'eau ou robinet. Eau coupee.", "high"); }
+      if (!alarme && litresSuite > GROS_DEBIT_L) { alarme = true; vanneFermee(true); tRappel = millis(); envoie("Gros debit anormal", String((int)litresSuite) + " L sans pause : eau coupee.", "urgent"); } } }
+  if (!alarme && millis() - tMensuel > 30UL * 86400000UL) { tMensuel = millis(); vanneFermee(true); delay(15000); vanneFermee(false); envoie("Vanne de coupure : manoeuvre mensuelle", "Fermee puis rouverte (evite le grippage).", "min"); }
+  digitalWrite(PIN_BUZ, alarme && (millis() / 400) % 2);`]]);
+      return { blocs, fils, runs, extra, w12: bille ? 3 : 8, code, biblio: [], horsTotal: "hors plomberie",
+        conception: ["Sondes à deux vis inox écartées de 5 mm, posées au point bas : l'eau ferme le circuit, l'ESP32 le lit en analogique (moyenne de 4 lectures) avec une résistance de 1 MΩ ; pas de faux positifs avec la condensation.", bille ? "Vanne motorisée à bille plutôt qu'électrovanne : elle ne consomme qu'en manœuvre, ne chauffe pas, ne crée pas de perte de charge et reste ouverte si l'électronique tombe en panne." : "Électrovanne normalement ouverte : sans courant, l'eau passe (une panne du montage ne coupe jamais l'eau de la maison) ; elle n'est alimentée que pour fermer.", "Une fois l'eau coupée, elle ne se rouvre qu'à la main (bouton « réarmer », sondes sèches) : on ne rouvre pas sur une fuite.", "Alerte urgente sur le téléphone, rappel toutes les 15 min, et un message de vie chaque semaine (on sait que le détecteur fonctionne)."].concat(pro ? ["Débitmètre après le compteur : de l'eau qui coule sans arrêt pendant 2 h (une chasse d'eau qui fuit gaspille 200 L par jour) ou plus de 300 L d'un coup sans pause (tuyau éclaté, robinet oublié) coupe l'eau, même sans eau au sol.", "Manœuvre mensuelle de la vanne : une vanne qui ne bouge jamais grippe et ne fermera pas le jour où on en a besoin."] : []),
+        montage: ["Vanne juste après le compteur (et après le robinet d'arrêt général), sens de la flèche respecté.", "Câblage de la vanne selon sa notice : vanne à bille 3 fils (CR05) = un + permanent, un GND et un fil de commande, le relais alimente la commande de FERMETURE ; électrovanne NO = alimentée seulement pour fermer.", "Sondes au point bas, à plat, sous l'évier, au pied du chauffe-eau, derrière le lave-linge, en cave ; câbles en étoile vers le coffret.", "Résistance de 1 MΩ entre chaque entrée et le 3,3 V, sur le bornier.", "Régler le convertisseur à 5,1 V avant de brancher la carte.", "Téléverser, puis faire les essais (avec un seau sous la vanne au premier essai)."],
+        essais: [["Sortie du convertisseur (carte débranchée)", "5,05 à 5,15 V"], ["Poser une sonde dans une assiette d'eau", "eau coupée en moins de 2 s, buzzer, alerte « FUITE » sur le téléphone"], ["Sonde séchée puis bouton « réarmer »", "eau rouverte, message « eau rouverte »"]].concat(pro ? [["Laisser couler un robinet (régler DEBIT_CONTINU_MIN à 2 pour l'essai)", "eau coupée, alerte « eau qui coule sans arrêt »"]] : []),
+        chaine: (r) => [[{ t: "Secteur 230 V\nL, N, PE (30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur\n2 A courbe C", c: "#8b5a2b" }, { t: "Alimentation 12 V\n" + r.alim[0].split(" (")[0].replace("Mean Well ", ""), c: "#d62828" }, { t: "Fusible " + fr(r.fus12, 2) + " A", c: "#d62828" }, { t: "Relais\nvanne de coupure", c: "#c2255c" }, { t: "Convertisseur 5 V\nESP32", c: "#f08c00" }]],
+        alertes: ["Le détecteur complète l'assurance, il ne la remplace pas : couper l'eau générale en cas d'absence longue reste le plus sûr."] };
+    },
+  };
+  // =====================================================================================================
+  // éléments communs des alarmes : secours sur batterie + détection de coupure secteur
+  const UPS_DIN = ["Mean Well DRC-40A (alimentation 13,8 V avec chargeur de batterie, rail DIN)", 40, 4, 45, "Mean Well DRC-40A + batterie plomb 12 V 7 Ah"];
+  const pageMini = (titre) => `web.on("/", []() { web.send(200, "text/html; charset=utf-8", "<!doctype html><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=30><body style='font-family:sans-serif;max-width:480px;margin:auto;padding:10px'><h2>${titre}</h2><pre style='font-size:17px;white-space:pre-wrap'>" + etatWeb + "</pre></body>"); }); web.begin();`;
+
+  // =====================================================================================================
+  // Alarme de gel des canalisations + câble chauffant
+  KITS.e_alarme_gel = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — sondes, câble chauffant, alertes téléphone"], ["pro", "Pro — + secours sur batterie, alerte coupure de courant, page web"]] },
+      { id: "nS", label: "Nombre de sondes", type: "num", def: 3, min: 1, max: 6 },
+      { id: "wC", label: "Câble chauffant (puissance totale)", unit: "W", type: "num", def: 100, min: 10, max: 2000 },
+      { id: "dS", label: "Câble coffret → sonde la plus loin", unit: "m", type: "num", def: 15, min: 1, max: 60 },
+      { id: "dC", label: "Câble coffret → câble chauffant", unit: "m", type: "num", def: 5, min: 0.5, max: 30, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Surveillance", "1 à 6 sondes sur un seul fil, alerte sous 1 °C, rappel toutes les heures", "idem"], ["Protection", "câble chauffant : marche sous 3 °C, arrêt à 6 °C", "idem"], ["Coupure de courant", "le montage s'éteint (c'est souvent le moment où il gèle)", "continue sur batterie et prévient : « câble chauffant hors service »"], ["Suivi", "messages", "+ page web des températures"]],
+    evolution: "Même coffret : Pro remplace l'alimentation par une alimentation-chargeur avec batterie et ajoute un relais de détection secteur.",
+    build(p) {
+      const pro = p.niveau === "pro", n = Math.max(1, Math.min(6, Math.round(p.nS)));
+      const blocs = [], fils = [], runs = [], extra = [], railAvant = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "ds", k: "ds18", q: n, side: "L", titre: n + " sonde(s) DS18B20 (même fil)", pins: [["rouge", "3V3"], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers 3V3)", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers 3V3)", b: "mcu.GPIO 4", t: "DATA", lab: "1-Wire" });
+      if (pro) { blocs.push({ id: "sec", k: "relais230", side: "L", titre: "Détection secteur (relais bobine 230 V)", pins: [["A1 / A2 ← secteur (avant l'alimentation)", "L"], ["contact COM", "GND"], ["contact NO", null]] }); fils.push({ a: "sec.contact NO", b: "mcu.GPIO 34", t: "ON", lab: "fermé = secteur (10 kΩ vers 3V3)" }); }
+      blocs.push({ id: "out", k: "ssr", side: "R", titre: "Relais statique → câble chauffant", pins: [["entrée +", null], ["entrée −", "GND"], ["sortie 1 ← L (disj. 2 A)", "L"], ["sortie 2 → câble chauffant", null]] }); fils.push({ a: "out.entrée +", b: "mcu.GPIO 26", t: "ON" });
+      blocs.push({ id: "bz", k: "buzzer", side: "R", titre: "Buzzer", pins: [["+", null], ["−", "GND"]] }); fils.push({ a: "bz.+", b: "mcu.GPIO 25", t: "ON" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      const Ic = p.wC / 230; if (Ic > 1.5) { railAvant.push({ nom: "Disjoncteur 1P+N 10 A courbe C (câble chauffant)", din: 1, c: "#ffe3e3" }); extra.push(["Disjoncteur 1P+N 10 A courbe C (câble chauffant)", 1, 12, "Hager MFN710", "Würth, Legallais, Rexel"]); }
+      extra.push(["Câble chauffant hors-gel " + p.wC + " W avec thermostat intégré (sécurité si l'électronique tombe en panne)", 1, Math.round(p.wC * 0.25 + 15), "câble chauffant autorégulant ou à thermostat", "magasins de bricolage, négoces plomberie"], ["Résistance 4,7 kΩ" + (pro ? ", 10 kΩ" : ""), 1, 0.3, "1/4 W", "RS, Conrad"]);
+      if (pro) extra.push(["Batterie plomb AGM 12 V 7 Ah (secours ≈ 2 jours)", 1, 22, "batterie AGM 12 V 7 Ah", "Conrad, centres auto"]);
+      runs.push({ a: "Sondes DS18B20 (en étoile ou en ligne)", court: "sondes", t: "ds", L: p.dS }, { a: "Câble chauffant 230 V", court: "chauffant", t: "ac", L: p.dC, I: Ic, prot: Ic > 1.5 ? "disjoncteur 10 A du coffret (via le relais statique)" : "disjoncteur 2 A du coffret (via le relais statique)" });
+      let code = repl(codeDe("e_alarme_gel"), [["const bool RELAIS_ACTIF_BAS = true;", "const bool RELAIS_ACTIF_BAS = false;   // relais statique : actif à l'état haut"]]);
+      if (pro) code = repl(code, [
+        ['const char* NOMS[] = {"Cave", "Vide sanitaire", "Abri pompe", "Sonde 4", "Sonde 5", "Sonde 6"};', `const char* NOMS[] = {"Cave", "Vide sanitaire", "Abri pompe", "Sonde 4", "Sonde 5", "Sonde 6"};
+// ---------- Pro : secours sur batterie, détection de coupure, page web ----------
+#include <WebServer.h>
+const int PIN_SECTEUR = 34;      // contact du relais à bobine 230 V : fermé = secteur présent (10 kΩ vers 3,3 V)
+WebServer web(80); String etatWeb = "démarrage"; bool secteur = true;`],
+        ['  notifie("Alarme gel en service", String(nb) + " sonde(s) trouvée(s).", false);', '  notifie("Alarme gel en service", String(nb) + " sonde(s) trouvée(s).", false);\n  pinMode(PIN_SECTEUR, INPUT);\n  ' + pageMini("Alarme gel")],
+        ["  Serial.print(detail);", `  Serial.print(detail);
+  bool s = digitalRead(PIN_SECTEUR) == LOW;
+  if (secteur && !s) notifie("COUPURE DE COURANT", "Le cable chauffant ne chauffe plus. " + detail, true);
+  if (!secteur && s) notifie("Courant revenu", detail, false);
+  secteur = s;
+  etatWeb = detail + String(chauffe ? "Câble chauffant : MARCHE\\n" : "Câble chauffant : arrêt\\n") + String(secteur ? "Secteur : présent" : "Secteur : COUPÉ (sur batterie)");`],
+        ["  delay(30000);                    // mesure toutes les 30 s", "  for (int i = 0; i < 3000; i++) { web.handleClient(); delay(10); }   // mesure toutes les 30 s, page web disponible"]]);
+      return { blocs, fils, runs, extra, railAvant, alimForce: pro ? UPS_DIN : null, w12: 0, code, biblio: ["OneWire", "DallasTemperature (Miles Burton)"], horsTotal: "hors pose du câble chauffant",
+        conception: ["Toutes les sondes sur un seul fil (bus 1-Wire) : on en ajoute une sans recâbler la carte ; une sonde muette déclenche son propre message.", "Câble chauffant commandé par un relais statique (silencieux, sans usure) : marche sous 3 °C, arrêt à 6 °C. Choisir un câble à thermostat intégré : si l'électronique tombe en panne, il protège quand même.", "Alerte « risque de gel » sous 1 °C, rappel toutes les heures tant que ça dure, message de fin de risque.", "Le coffret reçoit le 230 V : disjoncteur 2 A, alimentation sur rail DIN, câble chauffant derrière un différentiel 30 mA (obligatoire en extérieur et en local humide)."].concat(pro ? ["Le gel arrive souvent avec une coupure de courant (tempête, neige) : en Pro, le montage tourne sur batterie (alimentation-chargeur Mean Well DRC-40A + batterie 7 Ah ≈ 2 jours) et prévient que le câble chauffant ne chauffe plus. La coupure est détectée par un relais à bobine 230 V branché avant l'alimentation."] : []),
+        montage: ["Sondes au point le plus froid de chaque canalisation, collées au tuyau avec du ruban alu, SOUS l'isolant.", "Coffret au sec, presse-étoupes en bas ; disjoncteur, alimentation, relais statique, carte et bornes sur le rail.", "Régler le convertisseur à 5,1 V avant de brancher la carte.", "Résistance de 4,7 kΩ entre DATA et 3,3 V sur le bornier des sondes.", "Téléverser, noter l'ordre des sondes au moniteur série (pincer chaque sonde) et corriger les NOMS."].concat(pro ? ["Brancher la batterie sur la DRC-40A (bornes BAT) ; relais de détection secteur alimenté en amont de la DRC-40A."] : []),
+        essais: [["Sortie du convertisseur (carte débranchée)", "5,05 à 5,15 V"], ["Une sonde dans un verre d'eau glacée avec glaçons", "câble chauffant en marche sous 3 °C, alerte sous 1 °C"], ["Débrancher une sonde", "message « sonde en panne »"]].concat(pro ? [["Couper le disjoncteur d'alimentation du coffret", "le montage continue, alerte « coupure de courant » ; « courant revenu » au réarmement"]] : []),
+        chaine: (r) => [[{ t: "Secteur 230 V\n(30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur\n2 A courbe C", c: "#8b5a2b" }, { t: pro ? "DRC-40A + batterie\n13,8 V secouru" : "Alimentation 12 V\n" + r.alim[0].split(" (")[0].replace("Mean Well ", ""), c: "#d62828" }, { t: "Convertisseur 5 V\nESP32, sondes", c: "#f08c00" }], [{ t: "Disjoncteur\n" + (p.wC / 230 > 1.5 ? "10 A" : "2 A (même départ)"), c: "#8b5a2b" }, { t: "Relais statique\n← GPIO 26", c: "#c2255c" }, { t: "Câble chauffant\n" + p.wC + " W", c: "#8b5a2b" }]],
+        alertes: [] };
+    },
+  };
+
+  // =====================================================================================================
+  // Alarme de congélateur / frigo
+  KITS.e_congelateur = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — température, porte, alertes"], ["pro", "Pro — + alerte coupure de courant (sur batterie), page web"]] },
+      { id: "type", label: "Appareil", type: "sel", def: "congel", options: [["congel", "Congélateur (alerte au-dessus de −12 °C)"], ["frigo", "Réfrigérateur (alerte au-dessus de 8 °C)"]] },
+      { id: "porte", label: "Contact de porte", type: "sel", def: "oui", options: [["oui", "Oui"], ["non", "Non"]] },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Surveillance", "température (30 min de confirmation), porte ouverte plus de 2 min", "idem"], ["Coupure de courant", "le montage s'éteint avec le congélateur", "continue sur batterie et prévient tout de suite"], ["Suivi", "test hebdomadaire avec mini / maxi", "+ page web"]],
+    evolution: "Même boîtier : Pro ajoute un petit module de secours et sa batterie, et un pont diviseur pour voir si le secteur est là.",
+    build(p) {
+      const pro = p.niveau === "pro", porte = p.porte === "oui";
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "ds", k: "ds18", side: "L", titre: "Sonde DS18B20 (câble plat sous le joint)", pins: [["rouge", "3V3"], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers 3V3)", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers 3V3)", b: "mcu.GPIO 4", t: "DATA" });
+      if (porte) { blocs.push({ id: "ils", k: "ilsPorte", side: "L", titre: "Contact de porte (ILS)", pins: [["fil 1", null], ["fil 2", "GND"]] }); fils.push({ a: "ils.fil 1", b: "mcu.GPIO 27", t: "ON", lab: "fermé = porte fermée" }); }
+      if (pro) { blocs.push({ id: "sec", titre: "Présence secteur (pont 47 k / 10 k)", side: "L", pins: [["haut ← 12 V du bloc secteur (avant le secours)", "+12V"], ["milieu", null], ["bas", "GND"]] }); fils.push({ a: "sec.milieu", b: "mcu.GPIO 34", t: "AN" }); blocs.push({ id: "ups", k: "ups" }); }
+      blocs.push({ id: "bz", k: "buzzer", side: "R", titre: "Buzzer", pins: [["+", null], ["−", "GND"]] }); fils.push({ a: "bz.+", b: "mcu.GPIO 25", t: "ON" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      runs.push({ a: "Sonde (dans l'appareil, câble plat sous le joint)", L: 1.5, ref: "câble de la sonde, partie plate sous le joint (ruban adhésif alu)", note: "Sonde au milieu de l'appareil, pas contre la paroi ni près de l'évaporateur." });
+      if (porte) runs.push({ a: "Contact de porte", L: 1, ref: "2 × 0,22 mm²", note: "ILS sur la caisse, aimant sur la porte, écart < 10 mm porte fermée." });
+      let code = codeDe("e_congelateur");
+      if (p.type === "frigo") code = repl(code, [["const float T_ALERTE = -12.0;", "const float T_ALERTE = 8.0;"], ['const char* NOM = "Congélateur du garage";', 'const char* NOM = "Réfrigérateur";']]);
+      if (pro) code = repl(code, [
+        ["const int PIN_BUZ = 25;", `const int PIN_BUZ = 25;
+// ---------- Pro : secours sur batterie, détection de coupure, page web ----------
+#include <WebServer.h>
+const int PIN_SECTEUR = 34;      // pont 47 kΩ / 10 kΩ sur le 12 V du bloc secteur, AVANT le module de secours
+WebServer web(80); String etatWeb = "démarrage"; bool secteur = true;`],
+        ['  envoie("Surveillance en service", String(NOM) + " : surveillé.", "low");', '  envoie("Surveillance en service", String(NOM) + " : surveillé.", "low");\n  ' + pageMini("Congélateur")],
+        ["  digitalWrite(PIN_BUZ, ((alerteT || alerteP) && (t / 500) % 2) ? HIGH : LOW);", `  digitalWrite(PIN_BUZ, ((alerteT || alerteP) && (t / 500) % 2) ? HIGH : LOW);
+  bool s = analogRead(PIN_SECTEUR) * 3.3 / 4095.0 * 5.7 > 9.0;
+  if (secteur && !s) envoie("COUPURE DE COURANT", String(NOM) + " n'est plus alimente (" + String(tc, 1) + " C). Garder la porte fermee : un congelateur plein tient environ 24 h.", "urgent");
+  if (!secteur && s) envoie("Courant revenu", String(NOM) + " : " + String(tc, 1) + " C.", "default");
+  secteur = s;
+  etatWeb = String(NOM) + "\\nTempérature : " + String(tc, 1) + " °C (mini " + String(tMin, 1) + ", maxi " + String(tMax, 1) + ")\\nPorte : " + String(ouverte ? "OUVERTE" : "fermée") + "\\nSecteur : " + String(secteur ? "présent" : "COUPÉ (sur batterie)");`],
+        ["  delay(10000);", "  for (int i = 0; i < 1000; i++) { web.handleClient(); delay(10); }"]]);
+      return { boitier: "meuble", plaqueL: 150, blocs, fils, runs, extra, w12: 0, code, biblio: ["OneWire", "DallasTemperature (Miles Burton)"], horsTotal: "petit boîtier plastique à côté de l'appareil",
+        conception: ["Alerte seulement si la température reste trop haute 30 min : pas de fausse alerte au dégivrage ni quand on range les courses.", "Contact de porte : alerte au bout de 2 min de porte mal fermée, la cause la plus fréquente d'un congélateur qui décongèle.", "Message de test chaque semaine avec les mini / maxi : on sait que la surveillance marche.", "Alimentation par un bloc secteur 12 V certifié, branché sur une autre prise que l'appareil si possible."].concat(pro ? ["La panne la plus grave est la coupure de courant (disjoncteur, prise) : en Pro, le montage tourne sur un petit module de secours avec batterie et prévient tout de suite. La coupure est vue par un pont diviseur sur le 12 V du bloc secteur, avant le secours."] : []),
+        montage: ["Plaque dans un petit boîtier fixé à côté de l'appareil (pas dessus : il chauffe).", "Sonde passée sous le joint par sa partie la plus fine, fixée au milieu d'une étagère.", "Régler le convertisseur à 5,1 V avant de brancher la carte.", "Téléverser et faire les essais."],
+        essais: [["Sonde dans un verre d'eau tiède (régler DUREE à 1 min pour l'essai)", "alerte « température trop haute »"], ["Porte ouverte 2 min", "alerte « porte restée ouverte », buzzer"]].concat(pro ? [["Débrancher le bloc secteur", "alerte « coupure de courant », le montage reste allumé"]] : []),
+        chaine: (r) => [[{ t: "Prise 230 V\n(bloc certifié)", c: "#8b5a2b" }, { t: "Bloc 12 V\njack", c: "#d62828" }].concat(pro ? [{ t: "Module de secours\n+ batterie 1,3 Ah", c: "#d62828" }] : []).concat([{ t: "Convertisseur 5 V\nESP32, sonde", c: "#f08c00" }])],
+        alertes: [] };
+    },
+  };
+
+  // =====================================================================================================
+  // Alarme de niveau haut (fosse, puisard, poste de relevage)
+  KITS.e_alarme_fosse = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "pro", options: [["base", "Base — 2 flotteurs, buzzer, alertes téléphone"], ["pro", "Pro — + surveillance de la pompe (pince de courant), secours batterie"]] },
+      { id: "dF", label: "Câble coffret → flotteurs", unit: "m", type: "num", def: 5, min: 1, max: 40 },
+      { id: "dP", label: "Câble coffret → départ de la pompe (pince)", unit: "m", type: "num", def: 2, min: 0.5, max: 20, step: 0.5, si: (p) => p.niveau === "pro" },
+      { id: "iP", label: "Courant normal de la pompe", unit: "A", type: "num", def: 4, min: 0.5, max: 25, step: 0.5, si: (p) => p.niveau === "pro" },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Niveaux", "« haut » (pré-alarme) et « très haut » (alarme), confirmés 5 s", "idem"], ["Pompe", "—", "courant mesuré : pompe qui ne démarre pas, marche trop longue, démarrages trop fréquents, bilan de la semaine"], ["Coupure de courant", "le montage s'éteint", "continue sur batterie et prévient (la pompe ne vide plus)"], ["Sur place", "buzzer, voyant, bouton silence", "idem + page web"]],
+    evolution: "Même coffret, mêmes flotteurs : Pro ajoute la pince de courant sur le départ de la pompe, l'alimentation-chargeur avec batterie et le relais de détection secteur.",
+    build(p) {
+      const pro = p.niveau === "pro";
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "fh", k: "flotteur", side: "L", titre: "Flotteur « haut »", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "fh.contact 1", b: "mcu.GPIO 32", t: "ON" });
+      blocs.push({ id: "ft", k: "flotteur", side: "L", titre: "Flotteur « très haut »", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "ft.contact 1", b: "mcu.GPIO 33", t: "ON" });
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton silence", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu.GPIO 27", t: "ON" });
+      if (pro) { blocs.push({ id: "ct", k: "sct013", side: "L", titre: "Pince SCT-013-030 (phase de la pompe)", pins: [["pointe → point milieu 1,65 V", null], ["corps → 2 × 10 kΩ + 10 µF", "GND"]] }); fils.push({ a: "ct.pointe → point milieu 1,65 V", b: "mcu.GPIO 35", t: "AN", lab: "courant" });
+        blocs.push({ id: "sec", k: "relais230", side: "L", titre: "Détection secteur (bobine 230 V)", pins: [["A1 / A2 ← secteur", "L"], ["contact COM", "GND"], ["contact NO", null]] }); fils.push({ a: "sec.contact NO", b: "mcu.GPIO 34", t: "ON", lab: "fermé = secteur" }); }
+      blocs.push({ id: "bz", k: "buzzer", side: "R", titre: "Buzzer", pins: [["+", null], ["−", "GND"]] }); fils.push({ a: "bz.+", b: "mcu.GPIO 25", t: "ON" });
+      blocs.push({ id: "led", k: "led", side: "R", titre: "Voyant", pins: [["anode (220 Ω)", null], ["cathode", "GND"]] }); fils.push({ a: "led.anode (220 Ω)", b: "mcu.GPIO 26", t: "ON" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      extra.push(["Flotteurs « poire » à contact sec (2), fixés sur un tube PVC", 2, 9, "flotteur à câble NO", "négoces plomberie, Conrad"], ["Résistances 220 Ω" + (pro ? ", 2 × 10 kΩ, 10 kΩ + condensateur 10 µF" : ""), 1, 0.5, "assortiment", "RS, Conrad"]);
+      if (pro) extra.push(["Batterie plomb AGM 12 V 7 Ah (secours ≈ 2 jours)", 1, 22, "AGM 12 V 7 Ah", "Conrad, centres auto"]);
+      runs.push({ a: "Flotteurs (dans la fosse)", court: "flotteurs", t: "sig", L: p.dF });
+      if (pro) runs.push({ a: "Pince de courant (autour de la phase de la pompe)", court: "pince", L: p.dP, ref: "câble de la pince (jack 3,5 mm) ou paire torsadée blindée", note: "La pince entoure UN seul fil (la phase), jamais le câble entier : sinon elle mesure zéro." });
+      let code = codeDe("e_alarme_fosse");
+      if (pro) code = repl(code, [
+        ["const unsigned long RAPPEL = 1800000UL;     // rappel toutes les 30 min tant que ça dure", `const unsigned long RAPPEL = 1800000UL;     // rappel toutes les 30 min tant que ça dure
+// ---------- Pro : surveillance de la pompe par sa consommation, secours batterie, page web ----------
+#include <WebServer.h>
+#include <math.h>
+const int PIN_COURANT = 35;             // pince SCT-013-030 (30 A → 1 V) sur un point milieu 1,65 V (2 × 10 kΩ + 10 µF)
+const int PIN_SECTEUR = 34;             // relais à bobine 230 V : contact fermé = secteur présent (10 kΩ vers 3,3 V)
+const float A_PAR_V = 30.0;             // calibre de la pince
+const float I_MARCHE = ${(p.iP * 0.3).toFixed(1)};             // au-dessus (30 % du courant normal) : la pompe tourne
+const float I_NORMAL = ${Number(p.iP).toFixed(1)};             // courant normal de la pompe (plaque signalétique)
+const unsigned long MARCHE_MAX = 600000UL;   // 10 min d'affilée : clapet anti-retour, roue usée, débit insuffisant
+const int DEMARRAGES_MAX_H = 12;        // plus de 12 démarrages par heure : flotteur de la pompe déréglé, clapet qui fuit
+WebServer web(80); String etatWeb = "démarrage"; float iPompe = 0; bool pompeOn = false, secteur = true;
+unsigned long tPompe = 0, demarrages = 0, secondesMarche = 0, tHeure = 0; int nHeure = 0;
+float lireCourant() { long n = 0; double s = 0, m = 0; unsigned long t0 = millis(); while (millis() - t0 < 100) { int v = analogRead(PIN_COURANT); m += v; s += (double)v * v; n++; } m /= n; double var = s / n - m * m; return sqrt(var > 0 ? var : 0) * 3.3 / 4095.0 * A_PAR_V; }`],
+        ['  envoie("Alarme de niveau en service", String(LIEU) + " : surveillance active.", "low");', '  envoie("Alarme de niveau en service", String(LIEU) + " : surveillance active.", "low");\n  pinMode(PIN_SECTEUR, INPUT);\n  ' + pageMini("Alarme de niveau")],
+        ["  static int brut = 0;", `  static unsigned long tI = 0;
+  if (t - tI >= 1000) { tI = t; iPompe = lireCourant(); bool on = iPompe > I_MARCHE;
+    if (on && !pompeOn) { demarrages++; tPompe = t; if (t - tHeure > 3600000UL) { tHeure = t; nHeure = 0; } if (++nHeure > DEMARRAGES_MAX_H) { envoie("Pompe : demarrages trop frequents", String(LIEU) + " : plus de " + String(DEMARRAGES_MAX_H) + " par heure (flotteur de la pompe, clapet anti-retour).", "high"); nHeure = 0; } }
+    pompeOn = on; if (on) secondesMarche++;
+    if (on && t - tPompe > MARCHE_MAX && t - tEnvoi > RAPPEL) { tEnvoi = t; envoie("Pompe : marche trop longue", String(LIEU) + " : plus de 10 min sans s'arreter (clapet, roue usee, debit insuffisant).", "high"); }
+    if (on && iPompe > I_NORMAL * 1.5 && t - tEnvoi > RAPPEL) { tEnvoi = t; envoie("Pompe : surintensite", String(LIEU) + " : " + String(iPompe, 1) + " A (normal " + String(I_NORMAL, 1) + " A) : roue bloquee ou moteur qui force.", "high"); }
+    if (niveau >= 1 && !on && t - tChange > 60000UL && t - tEnvoi > RAPPEL) { tEnvoi = t; envoie("POMPE EN PANNE ?", String(LIEU) + " : niveau haut mais la pompe ne tourne pas (disjoncteur, flotteur de la pompe, moteur).", "urgent"); }
+    bool s = digitalRead(PIN_SECTEUR) == LOW;
+    if (secteur && !s) envoie("COUPURE DE COURANT", String(LIEU) + " : la pompe ne peut plus vider la fosse. L'alarme continue sur batterie.", "urgent");
+    if (!secteur && s) envoie("Courant revenu", String(LIEU) + " : la pompe est de nouveau alimentee.", "default");
+    secteur = s;
+    const char* NV[] = {"normal", "HAUT", "TRÈS HAUT"};
+    etatWeb = String(LIEU) + "\\nNiveau : " + NV[niveau] + "\\nPompe : " + String(pompeOn ? "EN MARCHE " : "arrêt ") + String(iPompe, 1) + " A\\nCette semaine : " + String(demarrages) + " démarrages, " + String(secondesMarche / 60) + " min de marche\\nSecteur : " + String(secteur ? "présent" : "COUPÉ (sur batterie)"); }
+  web.handleClient();
+  static int brut = 0;`],
+        ['envoie("Alarme de niveau : test hebdomadaire", String(LIEU) + " : je fonctionne.", "min");', 'envoie("Alarme de niveau : test hebdomadaire", String(LIEU) + " : je fonctionne. Pompe : " + String(demarrages) + " demarrages, " + String(secondesMarche / 60) + " min de marche cette semaine.", "min"); demarrages = 0; secondesMarche = 0;']]);
+      return { blocs, fils, runs, extra, alimForce: pro ? UPS_DIN : null, w12: 0, code, biblio: [], horsTotal: "hors fosse et pompe",
+        conception: ["Deux flotteurs indépendants de ceux de la pompe : « haut » prévient tôt, « très haut » donne l'alarme ; chaque niveau doit rester 5 s (remous, vagues).", "Message à chaque changement de niveau, rappel toutes les 30 min, test hebdomadaire : on sait que l'alarme veille.", "Bouton silence : coupe le buzzer, pas l'alarme (le voyant reste allumé)."].concat(pro ? ["Pince ampèremétrique sur la phase de la pompe : l'alarme sait si la pompe tourne. Elle prévient AVANT le débordement si la pompe ne démarre pas alors que le niveau monte, si elle tourne trop longtemps (clapet anti-retour, roue usée), si elle force (surintensité) ou si elle démarre trop souvent (court-cycle).", "Bilan de la semaine (démarrages, minutes de marche) : une pompe qui travaille de plus en plus annonce une infiltration ou une usure.", "Une fosse déborde souvent pendant une coupure de courant (orage) : l'alarme tourne sur batterie (Mean Well DRC-40A + 7 Ah) et prévient que la pompe n'est plus alimentée."] : []),
+        montage: ["Flotteurs fixés sur un tube PVC dans la fosse, « haut » 10 cm au-dessus du niveau de démarrage de la pompe, « très haut » 10 cm sous le débordement.", "Coffret au sec, au-dessus de la fosse ; câbles des flotteurs dans une gaine.", "Régler le convertisseur à 5,1 V avant de brancher la carte."].concat(pro ? ["Pince ouverte puis refermée autour du SEUL fil de phase de la pompe (dans une boîte de dérivation ou au tableau) ; point milieu 1,65 V : 2 × 10 kΩ entre 3,3 V et GND, 10 µF en parallèle sur le bas.", "Batterie sur les bornes BAT de la DRC-40A ; relais de détection secteur alimenté en amont."] : []).concat(["Téléverser et faire les essais."]),
+        essais: [["Lever le flotteur « haut » 5 s", "voyant fixe, message « niveau haut »"], ["Lever le flotteur « très haut »", "voyant clignotant, buzzer, message urgent ; bouton silence coupe le buzzer"]].concat(pro ? [["Faire tourner la pompe (remplir la fosse)", "courant affiché ± 10 % de la pince d'un multimètre"], ["Niveau haut, disjoncteur de la pompe coupé", "« POMPE EN PANNE ? » au bout de 1 min"], ["Couper l'alimentation du coffret", "alerte « coupure de courant », l'alarme reste en service"]] : []),
+        chaine: (r) => [[{ t: "Secteur 230 V\n(30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur\n2 A courbe C", c: "#8b5a2b" }, { t: pro ? "DRC-40A + batterie\n13,8 V secouru" : "Alimentation 12 V\n" + r.alim[0].split(" (")[0].replace("Mean Well ", ""), c: "#d62828" }, { t: "Convertisseur 5 V\nESP32", c: "#f08c00" }]],
+        alertes: ["La pince ne touche aucun conducteur : elle se pose sans couper le circuit de la pompe (mais boîte de dérivation ouverte = hors tension pour l'installer)."] };
+    },
+  };
+  // =====================================================================================================
+  // composants de la vague « énergie »
+  Object.assign(LIB, {
+    tic: { nom: "Module téléinfo Linky à optocoupleur (entrées I1 / I2, sortie série)", ref: "µTeleinfo, PiTInfo ou optocoupleur SFH620A + 1,2 kΩ + 4,7 kΩ", ou: "Tindie, Amazon, Conrad", prix: 10, din: 0, ma5: 5 },
+    pzem: { nom: "Module de mesure PZEM-004T v3.0 100 A + tore ouvrant, sur support DIN", ref: "Peacefair PZEM-004T v3.0 (version tore ouvrant)", ou: "AZ-Delivery, Amazon", prix: 14, din: 4, ma5: 10 },
+    bts: { nom: "Pont en H BTS7960 (IBT-2, 43 A) sur support DIN", ref: "module BTS7960 / IBT-2 ; Joy-IT SBC-MotoDriver3", ou: "AZ-Delivery, Joy-IT, Conrad", prix: 9, din: 4, ma5: 10 },
+    verin: { nom: "Vérin électrique 12 V à fins de course intégrés, course 200–300 mm, 500–1 000 N, IP65", ref: "vérin linéaire 12 V (Joy-IT, ECO-WORTHY, Progressive Automations)", ou: "Conrad, Amazon", prix: 55, din: 0 },
+    pompeSol: { nom: "Pompe 12 V CC (à membrane auto-amorçante ou immergée solaire)", ref: "Seaflo / Shurflo 12 V, ou pompe immergée solaire 12 V", ou: "Conrad, accastillage, Amazon", prix: 45, din: 0 },
+  });
+  const ntfyFn = (sujet, n) => `#include <HTTPClient.h>
+const char* NTFY_SUJET = "${sujet}";   // sujet secret de l'appli ntfy (téléphone)
+unsigned long tAl[${n}] = {0};
+void ntfy(int k, const String& ti, const String& m) { if (WiFi.status() != WL_CONNECTED || (tAl[k] && millis() - tAl[k] < 3600000UL)) return; tAl[k] = millis(); HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end(); }`;
+  const chaineSecteur = (r, suite) => [[{ t: "Secteur 230 V\nL, N, PE (30 mA)", c: "#8b5a2b" }, { t: "Disjoncteur\n2 A courbe C", c: "#8b5a2b" }, { t: "Alimentation 12 V\n" + r.alim[0].split(" (")[0].replace("Mean Well ", ""), c: "#d62828" }, { t: "Fusible " + fr(r.fus12, 2) + " A", c: "#d62828" }, { t: "Convertisseur 5 V\nESP32", c: "#f08c00" }]].concat(suite || []);
+
+  // =====================================================================================================
+  // Compteur Linky : consommation en direct + pilotage d'une charge (chauffe-eau…)
+  KITS.e_linky = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — page web, heures creuses, délestage d'une charge"], ["pro", "Pro — + alertes téléphone (proche du disjoncteur, Linky muet), bilan quotidien"]] },
+      { id: "kva", label: "Puissance souscrite", unit: "kVA", type: "sel", def: "9", options: [["6", "6 kVA"], ["9", "9 kVA"], ["12", "12 kVA"], ["15", "15 kVA"]] },
+      { id: "tic", label: "Mode de la téléinfo", type: "sel", def: "hist", options: [["hist", "Historique (1 200 bauds, le plus courant)"], ["std", "Standard (9 600 bauds)"]] },
+      { id: "hc", label: "Charge autorisée", type: "sel", def: "hc", options: [["hc", "Seulement en heures creuses"], ["tout", "Tout le temps (délestage seul)"]] },
+      { id: "wC", label: "Puissance de la charge pilotée", unit: "W", type: "num", def: 2400, min: 300, max: 3500, step: 100 },
+      { id: "prix", label: "Prix du kWh", unit: "€", type: "num", def: 0.25, min: 0.1, max: 0.5, step: 0.01 },
+      { id: "dL", label: "Câble Linky → coffret", unit: "m", type: "num", def: 3, min: 0.5, max: 50, step: 0.5 },
+      { id: "dC", label: "Câble coffret → charge", unit: "m", type: "num", def: 8, min: 0.5, max: 40, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesure", "puissance en direct, intensité, période tarifaire, kWh et coût du jour", "idem"], ["Pilotage", "coupe la charge avant de faire disjoncter, la relance sous le seuil de reprise, heures creuses", "idem"], ["Alertes", "—", "proche de la puissance souscrite, téléinfo muette, bilan de la veille chaque matin"], ["Matériel", "ESP32, module téléinfo, relais, contacteur", "idem (seul le programme change)"]],
+    evolution: "Même coffret, même câblage : Pro ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", kva = Number(p.kva), Ic = p.wC / 230;
+      const blocs = [], fils = [], runs = [], extra = [], railAvant = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "tic", k: "tic", side: "L", titre: "Module téléinfo (bornes I1 / I2 du Linky)", pins: [["I1 / I2 ← Linky (sans polarité)", null], ["VCC", "3V3"], ["GND", "GND"], ["TX (4,7 kΩ vers 3V3)", null]] }); fils.push({ a: "tic.TX (4,7 kΩ vers 3V3)", b: "mcu.GPIO 16", t: "DATA", lab: "TIC (RX2)" });
+      blocs.push({ id: "out", k: "relais1", side: "R", titre: "Relais → bobine du contacteur", pins: [["IN", null], ["VCC", "+5V"], ["GND", "GND"], ["COM ← L (disj. 2 A)", "L"], ["NO → A1 du contacteur", null]] }); fils.push({ a: "out.IN", b: "mcu.GPIO 26", t: "ON", lab: "charge" });
+      blocs.push({ id: "kc", k: "contacteur" }, { id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      railAvant.push({ nom: "Disjoncteur 1P+N " + (Ic > 13 ? 20 : 16) + " A courbe C (départ de la charge)", din: 1, c: "#ffe3e3" });
+      extra.push(["Disjoncteur 1P+N " + (Ic > 13 ? 20 : 16) + " A courbe C (départ de la charge)", 1, 12, "Hager MFN716 / MFN720", "Würth, Legallais, Rexel"], ["Résistance 4,7 kΩ", 1, 0.2, "1/4 W", "RS, Conrad"]);
+      runs.push({ a: "Bornes I1 / I2 du Linky (téléinfo)", court: "Linky", t: "sig", L: p.dL }, { a: "Charge pilotée " + p.wC + " W (via le contacteur)", court: "charge", t: "ac", L: p.dC, I: Ic, prot: "disjoncteur " + (Ic > 13 ? 20 : 16) + " A du coffret" });
+      const seuil = Math.round(kva * 1000 * 0.92 / 100) * 100, rep = Math.round((kva * 1000 * 0.92 - p.wC - 300) / 100) * 100;
+      let code = repl(codeDe("e_linky"), [
+        ["const bool MODE_STANDARD = false;", "const bool MODE_STANDARD = " + (p.tic === "std") + ";"],
+        ["const long SEUIL_VA = 5500;", "const long SEUIL_VA = " + seuil + ";"],
+        ["const long REPRISE_VA = 4000;", "const long REPRISE_VA = " + Math.max(500, rep) + ";"],
+        ["const bool SEULEMENT_HC = true;", "const bool SEULEMENT_HC = " + (p.hc === "hc") + ";"],
+        ["const float PRIX_KWH = 0.25;", "const float PRIX_KWH = " + Number(p.prix).toFixed(3) + ";"]]);
+      if (pro) code = repl(code, [
+        ["WebServer server(80);", ntfyFn("linky-maison-q8r2", 3) + "\nunsigned long tTrame = 0, trPrec = 0;\nWebServer server(80);"],
+        ["    pilote();\n", `    pilote();
+    if (trames != trPrec) { trPrec = trames; tTrame = millis(); }
+    if (millis() - tTrame > 120000UL) ntfy(0, "Linky muet", "Plus de teleinformation depuis 2 min : cable, module, ou TIC a activer chez le fournisseur.");
+    if (isousc > 0 && iinst >= isousc * 9 / 10) ntfy(1, "Proche du disjoncteur", String(papp) + " VA, " + String(iinst) + " A sur " + String(isousc) + " A souscrits.");
+`],
+        ["      else if (tm.tm_yday != jour) { jour = tm.tm_yday; idxMinuit = total(); }", "      else if (tm.tm_yday != jour) { float k = (total() - idxMinuit) / 1000.0; ntfy(2, \"Bilan d'hier\", String(k, 1) + \" kWh, environ \" + String(k * PRIX_KWH, 2) + \" EUR.\"); jour = tm.tm_yday; idxMinuit = total(); }"]]);
+      return { blocs, fils, runs, extra, railAvant, w12: 0, code, biblio: [], horsTotal: "hors pose au tableau",
+        conception: ["Le Linky envoie en continu ses mesures sur ses bornes I1 / I2 (téléinformation) : le module à optocoupleur les isole et les transmet à l'ESP32. Rien n'est branché sur le 230 V du compteur.", "La charge (chauffe-eau, radiateur, borne de recharge lente) passe par un contacteur 25 A : le relais du montage ne commande que sa bobine, jamais le courant de la charge.", "Seuil de coupure " + fr(seuil, 0) + " VA (92 % de " + kva + " kVA) et reprise sous " + fr(Math.max(500, rep), 0) + " VA, avec 1 min entre deux changements : le disjoncteur d'abonnement ne saute plus.", p.hc === "hc" ? "La charge n'est autorisée qu'en heures creuses (période lue dans la téléinfo, pas d'horloge à régler)." : "La charge est autorisée tout le temps ; le montage ne fait que du délestage.", "Page web : puissance, intensité, kWh et coût du jour, boutons auto / marche / arrêt."].concat(pro ? ["Alertes sur le téléphone : à 90 % de l'intensité souscrite, quand la téléinfo se tait plus de 2 min, et chaque matin le bilan de la veille (kWh et €)."] : []),
+        montage: ["Couper le disjoncteur général. Retirer le cache des bornes I1 / I2 du Linky (bornes de téléinformation, très basse tension) et y raccorder le câble 2 fils.", "Si la téléinfo ne sort rien : la faire activer (mode historique ou standard) par le fournisseur d'électricité.", "Coffret à côté du tableau : disjoncteur 2 A, alimentation, ESP32, relais ; contacteur et disjoncteur de la charge sur le même rail.", "Si le chauffe-eau a déjà un contacteur jour / nuit commandé par le Linky, mettre le contact du relais en série avec sa bobine au lieu d'ajouter un contacteur.", "Régler le convertisseur à 5,1 V avant de brancher la carte, puis téléverser."],
+        essais: [["Sortie du convertisseur (carte débranchée)", "5,05 à 5,15 V"], ["Page web", "puissance qui bouge quand on allume un appareil, « trames lues » qui augmente, erreurs proches de 0"], ["Allumer un gros appareil (four, bouilloire)", "la charge pilotée se coupe au-dessus de " + fr(seuil, 0) + " VA"], ["Bouton « Marche » de la page", "le contacteur colle"]].concat(pro ? [["Débrancher I1 / I2 2 min", "alerte « Linky muet »"]] : []),
+        chaine: (r) => chaineSecteur(r, [[{ t: "Disjoncteur\n" + (Ic > 13 ? 20 : 16) + " A", c: "#8b5a2b" }, { t: "Contacteur 25 A\n← relais GPIO 26", c: "#c2255c" }, { t: "Charge\n" + p.wC + " W", c: "#8b5a2b" }]]),
+        alertes: ["Le délestage protège le confort, pas l'installation : le disjoncteur d'abonnement et les protections du tableau restent en place."] };
+    },
+  };
+
+  // =====================================================================================================
+  // Compteur d'énergie d'un appareil 230 V
+  KITS.e_prise_energie = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — watts, kWh, coût, veille sur une page web"], ["pro", "Pro — + alertes : appareil qui ne démarre plus, surconsommation, mesure en panne"]] },
+      { id: "app", label: "Appareil", type: "sel", def: "froid", options: [["froid", "Congélateur ou réfrigérateur"], ["autre", "Autre appareil"]] },
+      { id: "pose", label: "Montage", type: "sel", def: "rallonge", options: [["rallonge", "En rallonge (fiche + prise 16 A)"], ["tableau", "Au tableau, sur le départ de l'appareil"]] },
+      { id: "wApp", label: "Puissance maxi de l'appareil", unit: "W", type: "num", def: 300, min: 20, max: 3500, step: 10 },
+      { id: "dA", label: "Câble coffret → appareil", unit: "m", type: "num", def: 1.5, min: 0.5, max: 30, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesure", "tension, courant, watts, facteur de puissance, pointe, kWh, veille", "idem"], ["Coût", "par jour et projeté sur un an", "idem"], ["Alertes", "—", "congélateur qui ne démarre plus depuis 3 h, surconsommation 10 min, module muet"]],
+    evolution: "Même coffret : Pro ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", froid = p.app === "froid", Ia = p.wApp / 230;
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "pz", k: "pzem", side: "L", titre: "PZEM-004T (tore sur la phase de l'appareil)", pins: [["L / N ← 230 V (bornier à vis)", "L"], ["5V", "+5V"], ["GND", "GND"], ["TX", null], ["RX", null]] });
+      fils.push({ a: "pz.TX", b: "mcu.GPIO 16", t: "DATA", lab: "RX2" }, { a: "pz.RX", b: "mcu.GPIO 17", t: "DATA", lab: "TX2" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      if (p.pose === "rallonge") { extra.push(["Fiche 16 A 2P+T + prise femelle 16 A 2P+T + câble H07RN-F 3G1,5 (1,5 m)", 1, 14, "Legrand ou Hager", "Würth, magasins de bricolage"]); runs.push({ a: "Prise de l'appareil (sortie de la rallonge)", court: "prise", t: "ac", L: p.dA, I: Ia, prot: "disjoncteur du circuit de la prise murale (16 A)" }); }
+      else runs.push({ a: "Départ de l'appareil (le tore entoure la phase)", court: "départ", t: "ac", L: p.dA, I: Ia, prot: "disjoncteur du départ au tableau" });
+      let code = codeDe("e_prise_energie");
+      if (!froid) code = repl(code, [['const char* APPAREIL = "Congélateur du garage";', 'const char* APPAREIL = "Appareil mesuré";']]);
+      if (pro) code = repl(code, [["double whVeille = 0; unsigned long tDebut = 0;", `double whVeille = 0; unsigned long tDebut = 0;
+${ntfyFn("energie-maison-k3p9", 3)}
+const float W_ALERTE = ${Math.round(p.wApp * 1.2)};          // au-dessus pendant 10 min : surconsommation
+const bool APPAREIL_FROID = ${froid};   // congélateur / frigo : alerte s'il ne démarre plus pendant 3 h
+unsigned long tHaut = 0, tBas = 0;`],
+        ['    else Serial.println("Module PZEM sans reponse : verifier le cablage");', `    else Serial.println("Module PZEM sans reponse : verifier le cablage");
+    if (!isnan(v)) {
+      if (W > W_ALERTE) { if (!tHaut) tHaut = millis(); if (millis() - tHaut > 600000UL) ntfy(0, "Surconsommation", String(APPAREIL) + " : " + String(W, 0) + " W depuis 10 min."); } else tHaut = 0;
+      if (APPAREIL_FROID) { if (W < SEUIL_VEILLE) { if (!tBas) tBas = millis(); if (millis() - tBas > 3UL * 3600000UL) ntfy(1, "Appareil arrete ?", String(APPAREIL) + " ne demarre plus depuis 3 h : prise, thermostat ou compresseur."); } else tBas = 0; }
+    } else ntfy(2, "Mesure en panne", "Le module PZEM ne repond plus.");`]]);
+      return { blocs, fils, runs, extra, w12: 0, code, biblio: ["PZEM004Tv30 (Jakub Mandula)"], horsTotal: "",
+        conception: ["Module PZEM-004T : il est isolé du 230 V et mesure tension, courant, puissance réelle, facteur de puissance et énergie ; le courant est pris par un tore autour du seul fil de phase.", "L'ESP32 lit le module toutes les 2 s et affiche sur une page web : watts, kWh, coût par jour et projeté sur un an, énergie perdue en veille (sous 5 W).", p.pose === "rallonge" ? "Montage en rallonge : fiche et prise 16 A dans le coffret, l'appareil se branche dessus ; à déplacer d'un appareil à l'autre." : "Montage au tableau : le tore se pose sur le fil de phase du départ, sans couper le circuit ; la tension se prend sur un départ protégé 2 A du coffret.", "Tout le 230 V est dans un coffret fermé, avec disjoncteur 2 A pour l'électronique."].concat(pro ? ["Alertes : " + (froid ? "congélateur qui ne démarre plus depuis 3 h (le compresseur doit tourner plusieurs fois par heure), " : "") + "surconsommation au-dessus de " + Math.round(p.wApp * 1.2) + " W pendant 10 min, module de mesure muet."] : []),
+        montage: ["Tout hors tension. Coffret fermé, presse-étoupes en bas.", "PZEM : bornes de tension sur L / N après le disjoncteur 2 A ; tore refermé autour de la PHASE seule (les deux fils ensemble = 0 W).", "PZEM 5V / GND sur le 5 V du convertisseur ; TX → GPIO 16, RX → GPIO 17.", "Régler le convertisseur à 5,1 V avant de brancher la carte, puis téléverser."],
+        essais: [["Sortie du convertisseur (carte débranchée)", "5,05 à 5,15 V"], ["Brancher une bouilloire de puissance connue", "puissance affichée ± 5 %"], ["Tension affichée", "220 à 245 V"]].concat(pro && froid ? [["Débrancher l'appareil (régler 3 h à 2 min pour l'essai)", "alerte « appareil arrêté ? »"]] : []),
+        chaine: (r) => chaineSecteur(r, [[{ t: "Prise / départ\n" + (p.pose === "rallonge" ? "fiche 16 A" : "tableau"), c: "#8b5a2b" }, { t: "Tore PZEM\nsur la phase", c: "#0c8599" }, { t: "Appareil\n" + p.wApp + " W maxi", c: "#8b5a2b" }]]),
+        alertes: ["Le tore ne se referme que sur UN conducteur : jamais autour d'un câble entier."] };
+    },
+  };
+
+  // =====================================================================================================
+  // Recharge des batteries d'outils sur le surplus solaire
+  KITS.e_recharge_surplus = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — marche / arrêt selon la batterie, plage horaire"], ["pro", "Pro — + messages sur le téléphone"]] },
+      { id: "sortie", label: "Ce que le montage commande", type: "sel", def: "ond", options: [["ond", "Entrée « remote » de l'onduleur (chargeurs 230 V)"], ["12v", "Chargeurs 12 V branchés sur la batterie"]] },
+      { id: "wCh", label: "Puissance des chargeurs", unit: "W", type: "num", def: 150, min: 20, max: 600, step: 10, si: (p) => p.sortie === "12v" },
+      { id: "pM", label: "Démarrer au-dessus de", unit: "%", type: "num", def: 95, min: 80, max: 100 },
+      { id: "pA", label: "Arrêter sous", unit: "%", type: "num", def: 85, min: 60, max: 95 },
+      { id: "hMax", label: "Durée maxi par jour", unit: "h", type: "num", def: 4, min: 1, max: 10 },
+      { id: "dC", label: "Câble coffret → chargeurs / onduleur", unit: "m", type: "num", def: 2, min: 0.5, max: 15, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Décision", "batterie presque pleine ET en charge, plage horaire, durée maxi", "idem"], ["Sécurité", "arrêt si le moniteur ne répond plus, si la batterie se décharge fort", "idem"], ["Suivi", "page web", "+ messages : marche, moniteur injoignable"]],
+    evolution: "Même boîtier : Pro ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", v12 = p.sortie === "12v", pA = Math.min(p.pA, p.pM - 5);
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      if (v12) { blocs.push({ id: "out", k: "mosfet", side: "R", titre: "MOSFET → bobine du relais 40 A", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → bobine (diode 1N4007)", null]] }, { id: "ra", k: "relaisAuto" });
+        runs.push({ a: "Chargeurs 12 V (par le relais 40 A)", court: "chargeurs", t: "dc", L: p.dC, I: p.wCh / 12, U: 12, ext: false }); extra.push(["Fusible auto 1,25 × courant des chargeurs + porte-fusible étanche", 1, 6, "porte-fusible ATO / MIDI", "centres auto, Würth"]); }
+      else { blocs.push({ id: "out", k: "relais1", side: "R", titre: "Relais → entrée « remote » de l'onduleur", pins: [["IN", null], ["VCC", "+5V"], ["GND", "GND"], ["COM / NO → bornes remote", null]] }); runs.push({ a: "Entrée « remote » de l'onduleur (contact sec)", court: "onduleur", t: "sig", L: p.dC }); }
+      fils.push({ a: v12 ? "out.SIG" : "out.IN", b: "mcu.GPIO 26", t: "ON", lab: "recharge" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      let code = repl(codeDe("e_recharge_surplus"), [
+        ["const bool RELAIS_ACTIF_BAS = true;", v12 ? "const bool RELAIS_ACTIF_BAS = false;   // module MOSFET : actif à l'état haut" : "const bool RELAIS_ACTIF_BAS = true;    // module relais à optocoupleur"],
+        ["const float PCT_MARCHE = 95, PCT_ARRET = 85;", "const float PCT_MARCHE = " + p.pM + ", PCT_ARRET = " + pA + ";"],
+        ["const unsigned long MAX_JOUR = 4UL * 3600000UL;", "const unsigned long MAX_JOUR = " + Math.round(p.hMax) + "UL * 3600000UL;"]]);
+      if (pro) code = repl(code, [['String etat = "démarrage";', 'String etat = "démarrage";\n' + ntfyFn("surplus-maison-w5t1", 2)],
+        ['{ relais(true); etat = "surplus solaire : recharge en cours"; }', '{ relais(true); etat = "surplus solaire : recharge en cours"; ntfy(0, "Recharge sur surplus : marche", "Batterie " + String(pct, 0) + " %, " + String(amp, 1) + " A."); }'],
+        ['if (!lit()) { relais(false); etat = "moniteur de batterie injoignable : arrêt par sécurité"; return; }', 'if (!lit()) { relais(false); etat = "moniteur de batterie injoignable : arrêt par sécurité"; ntfy(1, "Recharge sur surplus", "Moniteur de batterie injoignable : chargeurs arretes."); return; }']]);
+      return { blocs, fils, runs, extra, batterie: 12, w12: v12 ? 2 : 0, code, biblio: [], horsTotal: "hors chargeurs et onduleur",
+        conception: ["Le montage ne mesure rien lui-même : il lit la page du « Moniteur de batterie solaire » (pourcentage et courant de la batterie) toutes les 15 s.", "Marche quand la batterie dépasse " + p.pM + " % ET se charge encore (le soleil produit plus que la maison ne consomme) ; arrêt sous " + pA + " %, si elle se décharge fort (nuage, gros appareil), hors plage 10 h – 17 h ou après " + Math.round(p.hMax) + " h dans la journée.", v12 ? "Chargeurs 12 V branchés sur la batterie par un relais 40 A, commandé par un module MOSFET ; fusible au plus près de la batterie." : "Le relais ferme l'entrée « remote » de l'onduleur (contact sec, très basse tension) : l'onduleur ne tourne que pendant la recharge, il ne consomme rien à vide le reste du temps.", "Si le moniteur ne répond plus, tout s'arrête par sécurité.", "Alimenté par la batterie solaire (fusible 2 A), aucun 230 V dans le boîtier."].concat(pro ? ["Messages sur le téléphone : recharge en marche, moniteur injoignable."] : []),
+        montage: ["Relever l'adresse IP du moniteur de batterie et la mettre dans MONITEUR (en haut du programme).", v12 ? "Relais 40 A près de la batterie ; fusible sur le + batterie, câble de section calculée vers les chargeurs." : "Bornes « remote » de l'onduleur : voir sa notice (deux bornes à court-circuiter pour l'allumer).", "Régler le convertisseur à 5,1 V avant de brancher la carte, puis téléverser."],
+        essais: [["Page web du montage", "pourcentage et courant identiques au moniteur"], ["Régler PCT_MARCHE au pourcentage actuel − 1 (essai)", v12 ? "le relais 40 A colle" : "l'onduleur démarre"], ["Débrancher le moniteur", "arrêt immédiat" + (pro ? ", message" : "")]],
+        chaine: (r) => [[{ t: "Batterie 12 V\n(installation solaire)", c: "#d62828" }, { t: "Fusible 2 A\nporte-fusible", c: "#d62828" }, { t: "Convertisseur 5 V\nESP32", c: "#f08c00" }, { t: v12 ? "MOSFET\n→ relais 40 A" : "Relais\n→ remote onduleur", c: "#c2255c" }, { t: v12 ? "Chargeurs 12 V\n" + p.wCh + " W" : "Onduleur\n→ chargeurs 230 V", c: "#8b5a2b" }]],
+        alertes: ["Batteries lithium d'outils : les recharger avec leur chargeur d'origine, dans un local ventilé, jamais sans surveillance la première fois."] };
+    },
+  };
+
+  // =====================================================================================================
+  // Pompage solaire au fil du soleil (panneau → pompe, sans batterie)
+  KITS.e_pompe_fil_soleil = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, vitesse réglée sur le soleil, flotteurs"], ["pro", "Pro — ESP32 : page web, minutes de pompage, alerte source à sec"]] },
+      { id: "wc", label: "Panneau solaire", unit: "Wc", type: "num", def: 150, min: 50, max: 400, step: 10 },
+      { id: "vmp", label: "Tension Vmp du panneau (étiquette)", unit: "V", type: "num", def: 18, min: 16, max: 22, step: 0.1 },
+      { id: "wP", label: "Puissance de la pompe 12 V", unit: "W", type: "num", def: 60, min: 10, max: 200, step: 5 },
+      { id: "dPv", label: "Câble panneau → coffret", unit: "m", type: "num", def: 5, min: 0.5, max: 30, step: 0.5 },
+      { id: "dP", label: "Câble coffret → pompe", unit: "m", type: "num", def: 10, min: 0.5, max: 50, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Réglage", "vitesse de la pompe ajustée pour garder le panneau à sa tension de meilleure puissance", "idem"], ["Sécurités", "réservoir plein, source à sec (flotteurs), pas assez de soleil", "idem"], ["Suivi", "moniteur série", "page web, minutes de pompage du jour, alerte source à sec"]],
+    evolution: "Même coffret, mêmes flotteurs : on remplace le Nano par l'ESP32 et la résistance de 22 kΩ du pont par 15 kΩ.",
+    build(p) {
+      const pro = p.niveau === "pro", Ipv = p.wc / p.vmp, Ip = p.wP / 12;
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: pro ? "esp32" : "nano", side: "M", titre: pro ? "ESP32 DevKit" : "Arduino Nano", pins: pro ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "vp", titre: "Pont diviseur tension panneau", side: "L", pins: [["haut ← + panneau (100 kΩ)", null], ["bas (" + (pro ? "15" : "22") + " kΩ + 100 nF)", "GND"]] }); fils.push({ a: "vp.haut ← + panneau (100 kΩ)", b: "mcu." + (pro ? "GPIO 34" : "A0"), t: "AN", lab: "tension panneau" });
+      blocs.push({ id: "fp", k: "flotteur", side: "L", titre: "Flotteur haut du réservoir", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "fp.contact 1", b: "mcu." + (pro ? "GPIO 32" : "D4"), t: "ON", lab: "fermé = plein" });
+      blocs.push({ id: "fe", k: "flotteur", side: "L", titre: "Flotteur bas de la source", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "fe.contact 1", b: "mcu." + (pro ? "GPIO 33" : "D5"), t: "ON", lab: "fermé = eau" });
+      blocs.push({ id: "out", k: "mosfet", side: "R", titre: "MOSFET → pompe (PWM)", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+ ← + panneau", null], ["OUT → pompe (Schottky 10 A)", null]] }); fils.push({ a: "out.SIG", b: "mcu." + (pro ? "GPIO 25" : "D9"), t: "PWM" });
+      blocs.push({ id: "pm", k: "pompeSol" }, { id: "pv", k: "panneau" }, { id: "buck", k: "buck", titre: "Convertisseur panneau → 5 V (entrée jusqu'à 40 V)" });
+      extra.push(["Condensateur 2 200 µF 35 V (entrée panneau) + diode Schottky 10 A (roue libre pompe)", 1, 4, "Panasonic FR ; SB1045", "RS, Conrad"], ["Fusible " + fusible(Ipv) + " A + porte-fusible étanche côté panneau", 1, 6, "porte-fusible MC4 ou ATO", "magasins solaire, centres auto"], ["Résistances 100 kΩ, " + (pro ? "15" : "22") + " kΩ, condensateur 100 nF", 1, 0.3, "1 %", "RS, Conrad"]);
+      runs.push({ a: "Panneau solaire (+ / −)", court: "panneau", t: "dc", L: p.dPv, I: Ipv, U: p.vmp, ext: true }, { a: "Pompe 12 V", court: "pompe", t: "dc", L: p.dP, I: Ip, U: 12, ext: true }, { a: "Flotteurs (réservoir, source)", court: "flotteurs", t: "sig", L: p.dP });
+      let code = repl(codeDe("e_pompe_fil_soleil"), [["const float V_MP = 17.5;", "const float V_MP = " + Number(p.vmp - 0.5).toFixed(1) + ";"], ["const float V_DEPART = 15.0;", "const float V_DEPART = " + Number(p.vmp - 3).toFixed(1) + ";"]]);
+      if (pro) code = webESP("Pompage solaire", "pompe-soleil-z2m8") + repl(code, [
+        ["const int PIN_VPV = A0;", "const int PIN_VPV = 34;   // ESP32 :"], ["const float R1 = 100000.0, R2 = 22000.0;", "const float R1 = 100000.0, R2 = 15000.0;   // 15 kΩ : le 3,3 V de l'ESP32 couvre jusqu'à 25 V"],
+        ["const int PIN_MOSFET = 9;", "const int PIN_MOSFET = 25;"], ["const int PIN_PLEIN = 4;", "const int PIN_PLEIN = 32;"], ["const int PIN_EAU = 5;", "const int PIN_EAU = 33;"],
+        ["s / 8.0 * 5.0 / 1023.0", "s / 8.0 * 3.3 / 4095.0"], ["  Serial.begin(9600);\n}", "  Serial.begin(115200); wifiDemarre();\n}"],
+        ["  delay(50);\n}", `  static unsigned long tS = 0; static float minutes = 0; static int jourMs = 0;
+  if (millis() - tS >= 1000) { tS = millis(); if (marche) minutes += 1 / 60.0;
+    if (millis() / 86400000UL != (unsigned long)jourMs) { jourMs = millis() / 86400000UL; minutes = 0; }
+    if (!eau) ntfy(0, "Pompage solaire : source a sec", "Le flotteur de la source est bas : pompe arretee.");
+    etatWeb = "Panneau <b>" + String(v, 1) + " V</b><br>Pompe : <b>" + String(marche ? String(pwm * 100 / 255) + " %" : String("arrêt")) + "</b><br>" + String(plein ? "Réservoir plein" : (!eau ? "Source à sec" : "Réservoir en remplissage")) + "<br>Pompage depuis 24 h : " + String(minutes, 0) + " min"; }
+  attendre(50);
+}`]]);
+      return { blocs, fils, runs, extra, batterie: Math.round(p.vmp), source: "Électronique alimentée par le panneau, par le convertisseur (entrée jusqu'à 40 V) et un fusible 2 A", w12: 0, code, biblio: [], horsTotal: "hors panneau, pompe et tuyauterie",
+        conception: ["Pas de batterie : la pompe tourne quand il y a du soleil. La carte règle sa vitesse (PWM) pour garder le panneau vers " + fr(p.vmp - 0.5, 1) + " V, sa tension de meilleure puissance : la pompe démarre plus tôt le matin et pompe plus par temps voilé qu'en branchement direct.", "Démarrage au-dessus de " + fr(p.vmp - 2, 1) + " V, arrêt si la vitesse tombe trop bas ; 30 s d'attente entre deux démarrages.", "Flotteur haut du réservoir : arrêt quand il est plein. Flotteur bas de la source : la pompe ne tourne jamais à sec.", "MOSFET logique avec diode Schottky de roue libre et condensateur 2 200 µF sur l'entrée panneau (le panneau ne supporte pas les à-coups de courant).", "Panneau " + p.wc + " Wc ≈ " + fr(Ipv, 1) + " A sous " + fr(p.vmp, 1) + " V ; pompe " + p.wP + " W ≈ " + fr(Ip, 1) + " A. " + (p.wc < p.wP * 1.3 ? "Le panneau est juste pour la pompe : prévoir au moins " + Math.round(p.wP * 1.5) + " Wc pour qu'elle tourne plusieurs heures par jour." : "Le panneau est bien dimensionné pour la pompe.")].concat(pro ? ["Page web (Wi-Fi du jardin, ou point d'accès propre si hors de portée) : tension du panneau, vitesse, état des flotteurs, minutes de pompage ; alerte quand la source est à sec."] : []),
+        montage: ["Panneau orienté plein sud, incliné de 30 à 40°.", "Coffret à l'ombre, près de la pompe ; condensateur et diode directement sur les bornes.", "Pont diviseur : 100 kΩ du + panneau vers l'entrée analogique, " + (pro ? "15" : "22") + " kΩ vers le GND, 100 nF en parallèle.", "Régler le convertisseur à 5,1 V avant de brancher la carte, puis téléverser et ajuster CAL avec un multimètre."],
+        essais: [["Tension panneau au multimètre / affichée", "écart < 2 % après réglage de CAL"], ["Plein soleil, flotteurs en position « eau »", "la pompe accélère jusqu'à garder le panneau vers " + fr(p.vmp - 0.5, 1) + " V"], ["Lever le flotteur du réservoir", "arrêt de la pompe"], ["Cacher la moitié du panneau", "la pompe ralentit sans caler"]],
+        chaine: (r) => [[{ t: "Panneau " + p.wc + " Wc\nVmp " + fr(p.vmp, 1) + " V", c: "#e9b400" }, { t: "Fusible " + fusible(Ipv) + " A\n+ 2 200 µF", c: "#d62828" }, { t: "MOSFET (PWM)\n+ Schottky", c: "#c2255c" }, { t: "Pompe 12 V\n" + p.wP + " W", c: "#1c7ed6" }], [{ t: "Panneau", c: "#e9b400" }, { t: "Fusible 2 A", c: "#d62828" }, { t: "Convertisseur 5 V\n" + (pro ? "ESP32" : "Nano"), c: "#f08c00" }]],
+        alertes: ["Vérifier que la pompe accepte la tension à vide du panneau (Voc ≈ 22 V) si le MOSFET reste passant : pompes « solaires » 12–24 V conseillées."] };
+    },
+  };
+  LIB.panneau = { nom: "Panneau solaire « 12 V » (Vmp ≈ 18 V)", ref: "panneau monocristallin 36 cellules", ou: "magasins solaire, Amazon", prix: 90, din: 0 };
+
+  // =====================================================================================================
+  // Suiveur solaire 1 axe
+  KITS.e_tracker = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, suit le soleil, retour le soir, mise à plat par vent fort"], ["pro", "Pro — ESP32 : page web, alerte vérin bloqué ou vent fort"]] },
+      { id: "act", label: "Actionneur", type: "sel", def: "verin", options: [["verin", "Vérin 12 V à fins de course"], ["moto", "Motoréducteur 12 V + fins de course"]] },
+      { id: "iM", label: "Courant de l'actionneur", unit: "A", type: "num", def: 4, min: 1, max: 20, step: 0.5 },
+      { id: "dM", label: "Câble coffret → actionneur", unit: "m", type: "num", def: 3, min: 0.5, max: 20, step: 0.5 },
+      { id: "dL", label: "Câble coffret → capteur de soleil", unit: "m", type: "num", def: 3, min: 0.5, max: 20, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Suivi", "2 photorésistances séparées par une cloison, correction chaque minute", "idem"], ["Sécurités", "fins de course, retour à l'est la nuit, mise à plat par vent fort", "idem + alerte si une butée n'est pas atteinte (vérin bloqué)"], ["Suivi", "moniteur série", "page web, messages"]],
+    evolution: "Même coffret, même pont en H : on remplace le Nano par l'ESP32.",
+    build(p) {
+      const pro = p.niveau === "pro", V = pro ? "3V3" : "+5V", pin = (n, g) => pro ? "GPIO " + g : n;
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: pro ? "esp32" : "nano", side: "M", titre: pro ? "ESP32 DevKit" : "Arduino Nano", pins: pro ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "le", k: "ldr", side: "L", titre: "LDR est (10 kΩ vers GND)", pins: [["patte 1", V], ["patte 2", null]] }); fils.push({ a: "le.patte 2", b: "mcu." + pin("A0", 34), t: "AN" });
+      blocs.push({ id: "lo", k: "ldr", side: "L", titre: "LDR ouest (10 kΩ vers GND)", pins: [["patte 1", V], ["patte 2", null]] }); fils.push({ a: "lo.patte 2", b: "mcu." + pin("A1", 35), t: "AN" });
+      blocs.push({ id: "fc", k: "fdc", side: "L", titre: "Fins de course est / ouest", pins: [["est", null], ["ouest", null], ["commun", "GND"]] }); fils.push({ a: "fc.est", b: "mcu." + pin("D2", 32), t: "ON" }, { a: "fc.ouest", b: "mcu." + pin("D3", 33), t: "ON" });
+      blocs.push({ id: "vt", titre: "Interrupteur tempête / anémomètre", side: "L", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "vt.contact 1", b: "mcu." + pin("D4", 27), t: "ON", lab: "fermé = vent fort" });
+      blocs.push({ id: "hb", k: "bts", side: "R", titre: "Pont en H BTS7960", pins: [["RPWM", null], ["LPWM", null], ["R_EN / L_EN", "+5V"], ["VCC / GND", "+5V"], ["B+ / B− ← +12 V (fusible)", "+12V"], ["M+ / M− → " + (p.act === "verin" ? "vérin" : "moteur"), null]] });
+      fils.push({ a: "hb.RPWM", b: "mcu." + pin("D8", 25), t: "PWM", lab: "vers l'est" }, { a: "hb.LPWM", b: "mcu." + pin("D9", 26), t: "PWM", lab: "vers l'ouest" });
+      blocs.push({ id: "ac", k: p.act === "verin" ? "verin" : "motoreduc" }, { id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      extra.push(["Tube opaque + cloison (abri des 2 LDR), résistances 2 × 10 kΩ", 1, 3, "tube PVC Ø 32 + plaque", "magasins de bricolage"], ["Pivot du châssis (paliers, axe) et attaches du vérin", 1, 40, "paliers UCP / chapes", "Würth, magasins de bricolage"]);
+      runs.push({ a: p.act === "verin" ? "Vérin 12 V" : "Motoréducteur 12 V", court: "actionneur", t: "dc", L: p.dM, I: p.iM, U: 12, ext: true }, { a: "Capteur de soleil (2 LDR) + fins de course", court: "capteurs", t: "sig", L: p.dL });
+      let code = codeDe("e_tracker");
+      if (pro) code = webESP("Suiveur solaire", "suiveur-soleil-h7d3") + repl(code, [
+        ["const int LDR_EST = A0, LDR_OUEST = A1;", "const int LDR_EST = 34, LDR_OUEST = 35;   // ESP32 (entrées analogiques 0–4095) ;"], ["const int IN1 = 8, IN2 = 9;", "const int IN1 = 25, IN2 = 26;"], ["const int FC_EST = 2, FC_OUEST = 3;", "const int FC_EST = 32, FC_OUEST = 33;"], ["const int PIN_VENT = 4;", "const int PIN_VENT = 27;"],
+        ["const int ECART = 40;", "const int ECART = 160;"], ["const int SEUIL_NUIT = 80;", "const int SEUIL_NUIT = 320;"],
+        ["while (!butee(s) && millis() - t0 < maxi) delay(10); moteur(0); }", "while (!butee(s) && millis() - t0 < maxi) attendre(10); moteur(0); if (!butee(s)) ntfy(0, \"Suiveur solaire : butee non atteinte\", \"Verin bloque, fin de course ou alimentation a verifier.\"); }"],
+        ["  Serial.begin(9600);", "  Serial.begin(115200); wifiDemarre();"],
+        ['Serial.println("Vent fort : panneau a plat"); }', 'Serial.println("Vent fort : panneau a plat"); ntfy(1, "Suiveur solaire", "Vent fort : panneau mis a plat."); etatWeb = "<b>Vent fort : panneau à plat</b>"; }'],
+        ["    delay(1000); return;", "    attendre(1000); return;"], ["  if (t - tCorr < PERIODE) return;", "  if (t - tCorr < PERIODE) { web.handleClient(); return; }"],
+        ['  Serial.print("Est "); Serial.print(e); Serial.print("  Ouest "); Serial.println(o);', '  Serial.print("Est "); Serial.print(e); Serial.print("  Ouest "); Serial.println(o);\n  etatWeb = "Lumière est " + String(e) + " · ouest " + String(o) + "<br>" + String(e < SEUIL_NUIT && o < SEUIL_NUIT ? "Nuit : en attente du matin" : "Suivi du soleil") + "<br>Butées : " + String(butee(1) ? "EST " : "") + String(butee(-1) ? "OUEST" : "");']]);
+      return { blocs, fils, runs, extra, batterie: 12, w12: 12 * p.iM, code, biblio: [], horsTotal: "hors châssis et panneaux",
+        conception: ["Deux photorésistances de part et d'autre d'une cloison : le panneau tourne jusqu'à ce qu'elles reçoivent la même lumière. Correction toutes les minutes par petits pas (le soleil avance de 0,25° par minute) : l'actionneur ne travaille que quelques secondes par heure.", "Le soir, après 30 min de nuit, retour en butée est pour le matin.", "Vent fort (interrupteur tempête ou contact d'anémomètre) : mise à plat, moins de prise au vent.", "Pont en H BTS7960 (43 A) : largement dimensionné pour un " + (p.act === "verin" ? "vérin" : "motoréducteur") + " de " + fr(p.iM, 1) + " A, il encaisse le courant de démarrage.", "Fins de course câblés au montage EN PLUS de ceux du vérin : le programme sait où il est.", "Alimenté par la batterie de l'installation solaire (fusible 2 A pour l'électronique, fusible de l'actionneur séparé)."].concat(pro ? ["Page web et messages : vérin qui n'atteint pas sa butée (bloqué, câble coupé), mise à plat par vent fort."] : []),
+        montage: ["Monter le capteur (2 LDR + cloison) sur le cadre du panneau, dans son plan, cloison orientée nord-sud.", "Fins de course aux deux extrémités de la course ; régler T_PLAT (temps pour mettre à plat depuis l'est) en chronométrant.", "Régler le convertisseur à 5,1 V avant de brancher la carte, puis téléverser.", "Premier essai panneau démonté ou à faible vitesse : vérifier le sens (vers l'est = RPWM)."],
+        essais: [["Cacher la LDR ouest", "le panneau tourne vers l'est puis s'arrête à l'équilibre"], ["Appuyer sur une fin de course pendant un mouvement", "arrêt immédiat dans ce sens"], ["Fermer l'interrupteur tempête", "mise à plat" + (pro ? ", message" : "")]],
+        chaine: (r) => [[{ t: "Batterie 12 V\n(installation solaire)", c: "#d62828" }, { t: "Fusible " + fusible(p.iM) + " A", c: "#d62828" }, { t: "Pont en H\nBTS7960", c: "#c2255c" }, { t: p.act === "verin" ? "Vérin 12 V" : "Motoréducteur 12 V", c: "#1c7ed6" }], [{ t: "Batterie 12 V", c: "#d62828" }, { t: "Fusible 2 A", c: "#d62828" }, { t: "Convertisseur 5 V\n" + (pro ? "ESP32" : "Nano"), c: "#f08c00" }]],
+        alertes: ["Le châssis doit tenir au vent même si l'électronique est en panne : le suiveur s'ajoute à une structure calculée pour le vent, il ne la remplace pas."] };
+    },
+  };
+  // =====================================================================================================
+  // composants de la vague « solaire, poulailler, ruche »
+  Object.assign(LIB, {
+    pir: { nom: "Détecteur de mouvement PIR HC-SR501 en boîtier étanche", ref: "HC-SR501 + boîtier IP65 à lentille", ou: "Conrad, AZ-Delivery", prix: 6, din: 0, ma5: 1 },
+    esp32lp: { w: 58, h: 26, nom: "ESP32 basse consommation (FireBeetle ESP32-E ou LOLIN D32)", ref: "DFRobot DFR0654 FireBeetle 2 ESP32-E ou Wemos LOLIN D32", ou: "Gotronic, RS, AZ-Delivery", prix: 12, din: 0, ma5: 0 },
+    demipont: { nom: "Demi-ponts de jauge 50 kg (pèse-personne), lot de 4, + carte de liaison", ref: "kit 4 × 50 kg + HX711", ou: "AZ-Delivery, Amazon", prix: 8, din: 0 },
+    shunt: { nom: "Shunt 50 A / 75 mV sur socle (ou 100 A / 75 mV)", ref: "shunt FL-2 sur socle bakélite", ou: "Conrad, Amazon", prix: 9, din: 0 },
+  });
+
+  // =====================================================================================================
+  // Compteur de production solaire (installation 12 / 24 V)
+  KITS.e_production_solaire = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — puissance en direct, kWh jour / mois / an, page web"], ["pro", "Pro — + alertes : production anormalement faible, capteur absent, bilan quotidien"]] },
+      { id: "u", label: "Tension de l'installation", unit: "V", type: "sel", def: "12", options: [["12", "12 V"], ["24", "24 V"]] },
+      { id: "pos", label: "Où mesurer", type: "sel", def: "reg", options: [["reg", "Sortie du régulateur, vers la batterie (conseillé, MPPT ou PWM)"], ["pv", "Entre panneaux et régulateur (12 V et régulateur PWM seulement)"]] },
+      { id: "wc", label: "Puissance crête des panneaux", unit: "Wc", type: "num", def: 400, min: 50, max: 2000, step: 10 },
+      { id: "dS", label: "Câble coffret → shunt", unit: "m", type: "num", def: 1, min: 0.3, max: 10, step: 0.1 },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesure", "puissance en direct, kWh du jour, d'hier, du mois, de l'année, depuis le début (gardés en mémoire)", "idem"], ["Repères", "kWh par kWc, valeur en €", "idem"], ["Alertes", "—", "journée d'été très faible (panneaux sales, ombre, disjoncteur PV ouvert), capteur absent, bilan chaque matin"]],
+    evolution: "Même boîtier, même shunt : Pro ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", U = Number(p.u), pos = U === 24 ? "reg" : p.pos, Imax = pos === "pv" ? p.wc / 18 : p.wc / (U * 0.9), gros = Imax > 40;
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "ina", k: "ina226", side: "L", titre: "INA226 (retirer R100) + shunt " + (gros ? "100" : "50") + " A / 75 mV", pins: [["IN+ / IN− ← vis de mesure du shunt", null], ["VBUS ← " + (pos === "pv" ? "+ panneaux" : "+ batterie") + " (fusible 0,5 A)", null], ["VCC", "3V3"], ["GND", "GND"], ["SDA", null], ["SCL", null]] });
+      fils.push({ a: "ina.SDA", b: "mcu.GPIO 21", t: "I2C" }, { a: "ina.SCL", b: "mcu.GPIO 22", t: "I2C" });
+      blocs.push({ id: "sh", k: "shunt", titre: "Shunt " + (gros ? "100" : "50") + " A / 75 mV" }, { id: "buck", k: "buck", titre: "Convertisseur " + U + " V → 5 V" });
+      extra.push(["Fusible 0,5 A + porte-fusible (fil VBUS)", 1, 4, "porte-fusible en ligne 5 × 20", "RS, Conrad"]);
+      runs.push({ a: "Shunt (fils de mesure IN+ / IN− et VBUS, torsadés)", court: "shunt", t: "sig", L: p.dS });
+      let code = repl(codeDe("e_production_solaire"), [["const float WC = 400;", "const float WC = " + Math.round(p.wc) + ";"]]);
+      if (gros) code = repl(code, [["const float SHUNT_OHM = 0.0015, I_MAX = 50.0;   // shunt 50 A / 75 mV", "const float SHUNT_OHM = 0.00075, I_MAX = 100.0; // shunt 100 A / 75 mV"]]);
+      if (pro) code = repl(code, [["Preferences prefs;", "Preferences prefs;\n" + ntfyFn("solaire-maison-v4n6", 3)],
+        ["      if (jJ >= 0 && tm.tm_yday != jJ) { whHier = whJour; whJour = 0; pMaxJour = 0; sauve(); }", `      if (jJ >= 0 && tm.tm_yday != jJ) { whHier = whJour; whJour = 0; pMaxJour = 0; sauve();
+        ntfy(0, "Production d'hier", String(whHier / 1000.0, 2) + " kWh (" + String(whHier / WC, 1) + " kWh/kWc), mois " + String(whMois / 1000.0, 1) + " kWh.");
+        if (tm.tm_mon >= 3 && tm.tm_mon <= 8 && whHier < WC * 0.4) ntfy(1, "Production tres faible", "Hier " + String(whHier / 1000.0, 2) + " kWh en pleine saison : panneaux sales, ombre, cable ou disjoncteur des panneaux ?"); }`],
+        ["    if (millis() - tSauve > 600000UL) { tSauve = millis(); sauve(); }", "    if (millis() - tSauve > 600000UL) { tSauve = millis(); sauve(); if (!capteur) ntfy(2, \"Compteur solaire\", \"Capteur INA226 absent : verifier le cablage.\"); }"]]);
+      return { blocs, fils, runs, extra, batterie: U, w12: 0, code, biblio: ["INA226 (Rob Tillaart)"], horsTotal: "hors panneaux",
+        conception: [pos === "pv" ? "Shunt sur le fil − entre les panneaux et le régulateur : on mesure tout ce que produisent les panneaux (12 V et régulateur PWM : la tension des panneaux reste sous les 36 V que supporte l'INA226)." : "Shunt sur le fil − entre la sortie du régulateur et la batterie : on mesure l'énergie réellement mise à disposition (panneaux moins les pertes du régulateur). C'est la seule mesure juste avec un régulateur MPPT, et la tension reste sous les 36 V de l'INA226" + (U === 24 ? " (les panneaux d'une installation 24 V dépassent 40 V à vide)." : "."), "Shunt " + (gros ? "100" : "50") + " A / 75 mV pour " + fr(Imax, 0) + " A maxi attendus ; le module INA226 a sa résistance R100 retirée, il mesure la tension aux bornes du shunt externe.", "Compteurs jour, hier, mois, année et total gardés dans la mémoire de l'ESP32 (sauvegarde toutes les 10 min et à minuit) : une coupure ne les remet pas à zéro.", "Repère affiché : une bonne journée d'été ≈ 5 kWh par kWc, une journée grise d'hiver 0,3 à 1.", "Alimenté par la batterie (fusible 2 A), page /json lue par le tableau de bord de la maison."].concat(pro ? ["Alertes : bilan chaque matin, journée de pleine saison sous 0,4 kWh par kWc (panneaux sales, ombre, câble ou disjoncteur des panneaux), capteur absent."] : []),
+        montage: ["Tout hors tension (couvrir les panneaux). Shunt sur le fil − " + (pos === "pv" ? "des panneaux, avant le régulateur." : "entre la sortie du régulateur et la batterie."), "Fils de mesure IN+ / IN− sur les petites vis du shunt, torsadés jusqu'au module ; VBUS par un fusible 0,5 A.", "Dessouder (ou couper) la résistance R100 du module INA226.", "Régler le convertisseur à 5,1 V avant de brancher la carte, puis téléverser."],
+        essais: [["Courant affiché / pince ampèremétrique en plein soleil", "écart < 3 % (sinon inverser SENS ou vérifier le shunt)"], ["Tension affichée / multimètre", "écart < 1 %"], ["Couper puis remettre l'alimentation", "les compteurs du jour sont conservés"]],
+        chaine: (r) => [[{ t: "Panneaux\n" + p.wc + " Wc", c: "#e9b400" }, { t: "Régulateur", c: "#495057" }, { t: "Shunt\n" + (pos === "pv" ? "(avant)" : "(après)") + " le régulateur", c: "#0c8599" }, { t: "Batterie " + U + " V", c: "#d62828" }], [{ t: "Batterie " + U + " V", c: "#d62828" }, { t: "Fusible 2 A", c: "#d62828" }, { t: "Convertisseur 5 V\nESP32 + INA226", c: "#f08c00" }]],
+        alertes: [] };
+    },
+  };
+
+  // =====================================================================================================
+  // Poulailler : éclairage d'hiver, alarme anti-prédateurs, abreuvoir hors-gel
+  KITS.e_poulailler_securite = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano + horloge, autonome"], ["pro", "Pro — ESP32 : alerte intrusion et eau gelée sur le téléphone, page web"]] },
+      { id: "alim", label: "Alimentation", type: "sel", def: "secteur", options: [["secteur", "Secteur 230 V (coffret)"], ["bat", "Batterie 12 V + panneau solaire"]] },
+      { id: "wLed", label: "Ruban LED blanc chaud 12 V", unit: "W", type: "num", def: 5, min: 2, max: 20 },
+      { id: "wAbr", label: "Chauffe-abreuvoir 12 V", unit: "W", type: "num", def: 25, min: 10, max: 60 },
+      { id: "dP", label: "Câble coffret → détecteur et sirène", unit: "m", type: "num", def: 6, min: 1, max: 30, step: 0.5 },
+      { id: "dA", label: "Câble coffret → abreuvoir", unit: "m", type: "num", def: 3, min: 0.5, max: 20, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Éclairage", "aube progressive le matin en hiver pour 14 h de jour", "idem"], ["Alarme", "détecteur de mouvement la nuit → sirène + projecteur 20 s", "idem + message « intrusion » sur le téléphone"], ["Abreuvoir", "hors-gel : chauffe sous 2 °C, arrêt à 5 °C", "idem + alerte « eau gelée »"], ["Suivi", "moniteur série", "page web"]],
+    evolution: "Même coffret, mêmes capteurs : on remplace le Nano par l'ESP32.",
+    build(p) {
+      const pro = p.niveau === "pro", bat = p.alim === "bat", V = pro ? "3V3" : "+5V", pin = (n, g) => pro ? "GPIO " + g : n;
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: pro ? "esp32" : "nano", side: "M", titre: pro ? "ESP32 DevKit" : "Arduino Nano", pins: pro ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "rtc", k: "rtc", side: "L", titre: "Horloge DS3231 (pile CR2032)", pins: [["VCC", V], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "rtc.SDA", b: "mcu." + pin("A4", 21), t: "I2C" }, { a: "rtc.SCL", b: "mcu." + pin("A5", 22), t: "I2C" });
+      blocs.push({ id: "pir", k: "pir", side: "L", titre: "Détecteur PIR (devant la trappe)", pins: [["VCC", "+5V"], ["GND", "GND"], ["OUT", null]] }); fils.push({ a: "pir.OUT", b: "mcu." + pin("D2", 27), t: "ON" });
+      blocs.push({ id: "arm", titre: "Interrupteur « alarme armée »", side: "L", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "arm.contact 1", b: "mcu." + pin("D3", 32), t: "ON" });
+      blocs.push({ id: "ds", k: "ds18", side: "L", titre: "DS18B20 dans l'eau de l'abreuvoir", pins: [["rouge", V], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers " + V + ")", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers " + V + ")", b: "mcu." + pin("D4", 4), t: "DATA" });
+      blocs.push({ id: "led", k: "mosfet", side: "R", titre: "MOSFET → ruban LED 12 V", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → ruban LED", null]] }); fils.push({ a: "led.SIG", b: "mcu." + pin("D9", 25), t: "PWM", lab: "aube" });
+      blocs.push({ id: "sir", k: "relais1", side: "R", titre: "Relais → sirène + projecteur 12 V", pins: [["IN", null], ["VCC", "+5V"], ["GND", "GND"], ["COM ← +12 V (fusible)", "+12V"], ["NO → sirène, projecteur", null]] }); fils.push({ a: "sir.IN", b: "mcu." + pin("D7", 26), t: "ON" });
+      blocs.push({ id: "abr", k: "relais1", side: "R", titre: "Relais → chauffe-abreuvoir 12 V", pins: [["IN", null], ["VCC", "+5V"], ["GND", "GND"], ["COM ← +12 V (fusible)", "+12V"], ["NO → chauffe-abreuvoir", null]] }); fils.push({ a: "abr.IN", b: "mcu." + pin("D8", 33), t: "ON" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      extra.push(["Ruban LED blanc chaud 12 V " + p.wLed + " W (2 700 K) en profilé alu étanche", 1, 12, "ruban 12 V IP65 2 700 K", "Conrad, magasins de bricolage"], ["Sirène 12 V extérieure + projecteur LED 12 V 10 W", 1, 25, "sirène 12 V 110 dB ; projecteur 12 V", "Conrad, centres auto"], ["Chauffe-abreuvoir 12 V " + p.wAbr + " W (socle chauffant)", 1, 25, "socle chauffant 12 V pour abreuvoir", "magasins agricoles, Amazon"], ["Interrupteur à clé ou à bascule étanche « alarme »", 1, 6, "interrupteur IP65", "RS, Conrad"]);
+      if (bat) extra.push(["Batterie AGM 12 V 40 Ah + panneau 100 Wc + régulateur PWM 10 A", 1, 190, "AGM 12 V 40 Ah ; panneau 100 Wc", "magasins solaire, centres auto"]);
+      runs.push({ a: "Détecteur PIR + sirène + projecteur", court: "alarme", t: "dc", L: p.dP, I: 1.5, U: 12, ext: true }, { a: "Chauffe-abreuvoir 12 V + sonde", court: "abreuvoir", t: "dc", L: p.dA, I: p.wAbr / 12, U: 12, ext: true }, { a: "Ruban LED (dans le poulailler)", court: "LED", t: "dc", L: 2, I: p.wLed / 12, U: 12, ext: false });
+      let code = codeDe("e_poulailler_securite");
+      if (pro) code = webESP("Poulailler", "poulailler-securite-b6x1") + repl(code, [
+        ["const int PIN_LED = 9;", "const int PIN_LED = 25;"], ["const int PIN_PIR = 2;", "const int PIN_PIR = 27;"], ["const int PIN_ARME = 3;", "const int PIN_ARME = 32;"], ["const int PIN_SIRENE = 7;", "const int PIN_SIRENE = 26;"], ["const int PIN_ABREUV = 8;", "const int PIN_ABREUV = 33;"],
+        ["  Serial.begin(9600);", "  Serial.begin(115200); wifiDemarre();"],
+        ['Serial.println("INTRUSION"); }', 'Serial.println("INTRUSION"); ntfy(0, "Poulailler : intrusion", "Mouvement devant le poulailler a " + String(n.hour()) + "h" + String(n.minute()) + " : sirene declenchee."); }'],
+        ['Serial.println(chauffe ? " C  chauffe" : " C"); }', 'Serial.println(chauffe ? " C  chauffe" : " C");\n    if (t > -100 && t < 0.5) ntfy(1, "Poulailler : eau gelee ?", "Eau de l\'abreuvoir a " + String(t, 1) + " C malgre le chauffage.");\n    etatWeb = String(n.hour()) + " h " + String(n.minute()) + "<br>Eau de l\'abreuvoir : <b>" + String(t, 1) + " °C</b>" + String(chauffe ? " (chauffe)" : "") + "<br>Alarme : <b>" + String(digitalRead(PIN_ARME) == LOW ? "armée" : "désarmée") + "</b>" + String(tSirene ? " — INTRUSION" : "") + "<br>Éclairage : " + String(lumiere(m, n.month()) * 100 / 200) + " %"; }'],
+        ["  delay(200);\n}", "  attendre(200);\n}"]]);
+      return { blocs, fils, runs, extra, batterie: bat ? 12 : null, w12: p.wLed + p.wAbr + 15, code, biblio: ["RTClib (Adafruit)", "OneWire", "DallasTemperature (Miles Burton)"], horsTotal: "hors poulailler",
+        conception: ["Éclairage d'hiver seulement le matin : la lumière s'allume avant l'aube (montée progressive sur 30 min) pour atteindre 14 h de jour ; le soir, coucher naturel (les poules rejoignent le perchoir à la tombée du jour). L'horloge à pile garde l'heure sans courant.", "Alarme armée par l'interrupteur, active de 19 h à 8 h : un mouvement devant la trappe déclenche sirène et projecteur 20 s (fait fuir renard, fouine).", "Abreuvoir hors-gel : chauffe sous 2 °C, arrêt à 5 °C, sonde dans l'eau.", bat ? "Sur batterie : le chauffe-abreuvoir de " + p.wAbr + " W est le gros consommateur (≈ " + fr(p.wAbr / 12 * 10, 0) + " Ah par nuit de gel de 10 h) : batterie 40 Ah et panneau 100 Wc au minimum, et socle chauffant le plus petit possible." : "Coffret au sec dans le poulailler ou à côté, alimentation 12 V sur rail DIN, différentiel 30 mA en amont."].concat(pro ? ["Messages sur le téléphone : intrusion (avec l'heure), eau gelée malgré le chauffage ; page web d'état."] : []),
+        montage: ["Ruban LED au plafond, côté perchoirs ; détecteur à 1,5 m, orienté vers l'approche (pas vers les arbres qui bougent).", "Sonde DS18B20 dans l'abreuvoir, fixée en bas (l'eau gèle d'abord en surface).", "Régler le convertisseur à 5,1 V avant de brancher la carte, puis téléverser (l'heure se règle au téléversement)."],
+        essais: [["Passer devant le détecteur, alarme armée, la nuit (ou avancer l'heure pour l'essai)", "sirène + projecteur 20 s" + (pro ? ", message" : "")], ["Sonde dans un verre d'eau glacée", "chauffe-abreuvoir en marche sous 2 °C"], ["Moniteur série vers 6 h en hiver", "éclairage qui monte progressivement"]],
+        chaine: (r) => [[{ t: bat ? "Batterie 12 V\n+ panneau" : "Secteur 230 V\n(30 mA)", c: bat ? "#d62828" : "#8b5a2b" }, { t: bat ? "Fusible 2 A\n+ fusible charges" : "Disjoncteur 2 A\nAlimentation 12 V", c: "#d62828" }, { t: "Relais / MOSFET\nsirène, abreuvoir, LED", c: "#c2255c" }, { t: "Convertisseur 5 V\n" + (pro ? "ESP32" : "Nano"), c: "#f08c00" }]],
+        alertes: ["Une alarme ne remplace pas une trappe et un grillage solides : elle fait fuir, elle n'arrête pas."] };
+    },
+  };
+
+  // =====================================================================================================
+  // Ruche connectée (Wi-Fi, sur batterie)
+  KITS.e_ruche = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — poids, température, essaimage, réserves basses, bilan du jour"], ["pro", "Pro — + tension de la batterie, alerte vol ou ruche renversée"]] },
+      { id: "res", label: "Seuil « réserves basses » (poids total)", unit: "kg", type: "num", def: 12, min: 5, max: 40 },
+      { id: "per", label: "Mesure toutes les", unit: "min", type: "num", def: 30, min: 10, max: 120, step: 5 },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesures", "poids (miellée, réserves), température au-dessus du couvain", "idem + tension de la batterie"], ["Alertes", "essaimage (perte brutale), réserves basses, bilan du jour", "+ batterie faible, vol ou ruche renversée"], ["Énergie", "batterie 18650 + panneau 2 W, sommeil profond entre deux mesures", "idem"]],
+    evolution: "Même balance, même boîtier : Pro ajoute un pont diviseur pour lire la batterie.",
+    build(p) {
+      const pro = p.niveau === "pro";
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32lp", side: "M", titre: "ESP32 basse consommation", pins: [["3V3 ← régulateur", "3V3"], ["GND", "GND"]] });
+      blocs.push({ id: "hx", k: "hx711", side: "L", titre: "HX711 (balance)", pins: [["E+ E− A+ A− ← demi-ponts", null], ["VCC", "3V3"], ["GND", "GND"], ["DT", null], ["SCK", null]] }); fils.push({ a: "hx.DT", b: "mcu.GPIO 16", t: "DATA" }, { a: "hx.SCK", b: "mcu.GPIO 17", t: "DATA" });
+      blocs.push({ id: "ds", k: "ds18", side: "L", titre: "DS18B20 au-dessus du couvain", pins: [["rouge", "3V3"], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers 3V3)", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers 3V3)", b: "mcu.GPIO 4", t: "DATA" });
+      if (pro) { blocs.push({ id: "vb", titre: "Pont 100 kΩ / 100 kΩ (batterie)", side: "L", pins: [["haut ← + batterie", null], ["bas", "GND"]] }); fils.push({ a: "vb.haut ← + batterie", b: "mcu.GPIO 35", t: "AN", lab: "batterie ÷ 2" }); }
+      blocs.push({ id: "cel", k: "demipont" });
+      extra.push(["2 plateaux en contreplaqué marine 18 mm (balance sous la ruche) + 4 pieds", 1, 20, "CTP marine 18 mm", "magasins de bricolage"], ["Boîtier étanche IP65 sous le plateau + presse-étoupes", 1, 9, "boîtier ABS 120 × 80", "RS, Conrad"]);
+      runs.push({ a: "Demi-ponts → HX711", L: 1, ref: "fils des demi-ponts (soudés sur la carte de liaison)", note: "Les 4 demi-ponts aux 4 coins, sous le plateau du haut ; câblage du kit à respecter." }, { a: "Sonde dans la ruche (entre les cadres, au-dessus du couvain)", L: 1.5, ref: "câble de la sonde, passé par un trou de 6 mm du couvre-cadres", note: "Les abeilles propolisent la sonde : la placer dans un tube grillagé." }, { a: "Panneau 2 W → chargeur", L: 1, ref: "câble du panneau", note: "Panneau orienté sud, au-dessus du toit de la ruche." });
+      let code = repl(codeDe("e_ruche"), [["const int MINUTES = 30;", "const int MINUTES = " + Math.round(p.per) + ";"], ["const float RESERVE_MIN = 12.0;", "const float RESERVE_MIN = " + Number(p.res).toFixed(1) + ";"]]);
+      if (pro) code = repl(code, [["const int HEURE_RAPPORT = 20;", "const int PIN_VBAT = 35;                     // pont 100 kΩ / 100 kΩ sur la batterie\nRTC_DATA_ATTR bool alerteBat = false;\nconst int HEURE_RAPPORT = 20;"],
+        ['String etat = "Poids " + String(kg, 1) + " kg, intérieur " + String(tC, 1) + " °C";', 'float vb = analogRead(PIN_VBAT) / 4095.0 * 3.3 * 2.0 * 1.06;   // 1,06 : correction de l\'ADC, à ajuster au multimètre\n  String etat = "Poids " + String(kg, 1) + " kg, intérieur " + String(tC, 1) + " °C, batterie " + String(vb, 2) + " V";'],
+        ["  if (kg > RESERVE_MIN + 2) alerteReserve = false;", "  if (kg > RESERVE_MIN + 2) alerteReserve = false;\n  if (vb > 2.5 && vb < 3.4 && !alerteBat) { alerteBat = true; envoie(\"Ruche : batterie faible\", etat + \" : verifier le panneau.\", true); }\n  if (vb > 3.8) alerteBat = false;\n  if (poidsPrec > 8 && kg < 3) envoie(\"RUCHE : VOL OU RENVERSEE ?\", etat + \" : la balance est presque vide.\", true);"]]);
+      return { boitier: "meuble", lieu: "dans le boîtier sous la ruche", plaqueL: 110, autonome: ["Batterie 18650 3 000 mAh + panneau 2 W 6 V + chargeur CN3065 + régulateur 3,3 V faible consommation (HT7333)", 22, "batterie 18650 protégée ; DFRobot DFR0559 (chargeur solaire) ou CN3065", "Gotronic, AZ-Delivery"], bilanAlim: ["Sommeil profond entre deux mesures : quelques dizaines de µA avec une carte basse consommation (FireBeetle, LOLIN D32) ; une ESP32 DevKit classique en consomme 10 mA (régulateur, LED) et vide la batterie en 2 semaines.", "Réveil " + Math.round(24 * 60 / p.per) + " fois par jour ≈ 5 s chacun, Wi-Fi seulement quand il y a un message : une batterie 18650 tient 2 à 3 semaines sans soleil, le panneau 2 W la recharge."], blocs, fils, runs, extra, w12: 0, code, biblio: ["HX711 (Bogdan Necula)", "OneWire", "DallasTemperature (Miles Burton)"], horsTotal: "hors ruche",
+        conception: ["Balance sous la ruche : 4 demi-ponts de 50 kg aux coins d'un double plateau (200 kg en tout), amplificateur HX711.", "Toutes les " + Math.round(p.per) + " min l'ESP32 se réveille, pèse, mesure la température, envoie un message seulement si nécessaire, puis se rendort.", "Essaimage : plus de 1 kg perdu d'une mesure à l'autre (un essaim emporte 1,5 à 3 kg d'abeilles) → alerte immédiate.", "Réserves : sous " + p.res + " kg de poids total → « penser au nourrissement » (régler le seuil d'après le poids de la ruche vide).", "Bilan chaque jour : poids et gain / perte depuis la veille (la miellée se voit tout de suite)."].concat(pro ? ["Tension de la batterie lue par un pont diviseur : alerte batterie faible avant la panne ; alerte si la balance devient presque vide (vol, ruche renversée par le vent ou un animal)."] : []),
+        montage: ["Construire le double plateau, demi-ponts aux 4 coins (attention au sens indiqué par le kit).", "Étalonner : noter ZERO plateau vide, poser un poids connu (bidon de 10 L d'eau) et ajuster ECHELLE.", "Boîtier sous le plateau, à l'abri de la pluie ; panneau au-dessus du toit.", "Téléverser puis poser la ruche."],
+        essais: [["Poser puis retirer 2 kg", "poids affiché ± 0,1 kg"], ["Retirer plus de 1 kg entre deux mesures (régler MINUTES à 1 pour l'essai)", "message « essaimage possible »"]].concat(pro ? [["Lire la batterie au multimètre", "écart < 0,05 V après correction"]] : []),
+        chaine: (r) => [[{ t: "Panneau 2 W", c: "#e9b400" }, { t: "Chargeur\nCN3065", c: "#d62828" }, { t: "Batterie 18650", c: "#d62828" }, { t: "Régulateur 3,3 V\nHT7333", c: "#f08c00" }, { t: "ESP32 + HX711\n+ sonde", c: "#1c7ed6" }]],
+        alertes: ["Le Wi-Fi doit atteindre le rucher ; plus loin (jusqu'à 2–5 km), voir la version « Ruche connectée par radio LoRa »."] };
+    },
+  };
+  // =====================================================================================================
+  // petits appareils (boîtier, alimentation USB) : météo, pluie, cuve, alambic, fumoir
+  Object.assign(LIB, {
+    bme280: { w: 20, h: 15, nom: "Capteur BME280 en carte (température, humidité, pression)", ref: "Seeed Grove 101020193 ✓ (RS 184-5082) ou module BME280 I2C", ou: "RS, Conrad, AZ-Delivery", prix: 9, din: 0, ma5: 1 },
+    auget: { nom: "Pluviomètre à auget avec contact ILS (0,2794 mm par basculement)", ref: "pluviomètre de rechange de station météo (Misol WH-SP-RG)", ou: "Amazon, magasins météo", prix: 18, din: 0 },
+    max6675: { w: 32, h: 16, nom: "Module MAX6675 + thermocouple K à tige inox (0–400 °C)", ref: "module MAX6675 + sonde K à vis M6", ou: "Gotronic, AZ-Delivery", prix: 8, din: 0, ma5: 2 },
+  });
+  const USB5 = ["Bloc secteur USB 5 V 2 A certifié CE + câble USB (ou batterie USB pour un usage nomade)", 10, "chargeur USB de marque, câble USB-C / micro-USB selon la carte", "magasins, Conrad"];
+  const bilanUSB = (w) => ["Alimentation par le port USB de la carte : 5 V, environ " + fr(w, 1) + " W. Aucun 230 V dans le boîtier.", "Une batterie USB 10 000 mAh tient environ " + Math.round(37 / w) + " h."];
+
+  // Station météo
+  KITS.e_meteo = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — écran : température, humidité, pression, tendance"], ["pro", "Pro — + sonde extérieure, page web / tableau de bord, alertes gel et chute de pression"]] },
+      { id: "dE", label: "Câble boîtier → sonde extérieure", unit: "m", type: "num", def: 5, min: 1, max: 20, si: (p) => p.niveau === "pro" }],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesures", "intérieur : température, humidité, pression", "+ température extérieure"], ["Prévision", "tendance de la pression sur 3 h", "idem + alerte chute rapide (coup de vent, orage)"], ["Affichage", "écran OLED", "+ page web, données pour le tableau de bord"], ["Alertes", "—", "gel dehors"]],
+    evolution: "Même boîtier, même carte : Pro ajoute la sonde extérieure et ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["5V ← USB", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "bme", k: "bme280", dehors: true, side: "L", titre: "BME280 hors du boîtier (adresse 0x76)", pins: [["VCC", "3V3"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }, { id: "ol", k: "oled", side: "R", titre: "Écran OLED (même bus I2C, 0x3C)", pins: [["VCC", "3V3"], ["GND", "GND"], ["SDA", null], ["SCL", null]] });
+      fils.push({ a: "bme.SDA", b: "mcu.GPIO 21", t: "I2C" }, { a: "bme.SCL", b: "mcu.GPIO 22", t: "I2C" }, { a: "ol.SDA", b: "mcu.GPIO 21", t: "I2C" }, { a: "ol.SCL", b: "mcu.GPIO 22", t: "I2C" });
+      if (pro) { blocs.push({ id: "ds", k: "ds18", side: "L", titre: "DS18B20 extérieure (abri, face nord)", pins: [["rouge", "3V3"], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers 3V3)", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers 3V3)", b: "mcu.GPIO 4", t: "DATA" }); runs.push({ a: "Sonde extérieure", L: p.dE, ref: "câble de la sonde, rallongé en 3 × 0,25 mm² blindé si besoin", note: "Sous un abri ventilé, à l'ombre, à 1,5 m du sol." }); extra.push(["Abri pour sonde (coupelles empilées) + résistance 4,7 kΩ", 1, 8, "abri anti-rayonnement", "magasins météo, Amazon"]); }
+      extra.push(["Fils de liaison femelle / femelle pour les essais sur table (sachet de 10)", 1, 4, "MikroE MIKROE-511 ✓ (RS 791-6450) ; avec le BME280 Grove : câble Grove → 4 fils femelles", "RS, Gotronic"]);
+      extra.push(["Boîtier plastique (ESP32 + écran derrière une fenêtre) ; le BME280 reste dehors, au bout de son fil", 1, 6, "boîtier ABS", "Conrad, RS"]);
+      let code = codeDe("e_meteo");
+      if (pro) code = webESP("Meteo", "meteo-maison-c3h5") + repl(code, [["Adafruit_BME280 bme;", "#include <OneWire.h>\n#include <DallasTemperature.h>\nOneWire owExt(4); DallasTemperature ext(&owExt); float tExt = -127, tIn = 0, hIn = 0, pIn = 0;\nAdafruit_BME280 bme;"],
+        ["  ecran.setTextColor(SSD1306_WHITE);\n}", "  ecran.setTextColor(SSD1306_WHITE);\n  ext.begin(); wifiDemarre();\n  web.on(\"/json\", []() { web.send(200, \"application/json\", \"{\\\"t_int\\\":\" + String(tIn, 1) + \",\\\"h\\\":\" + String(hIn, 0) + \",\\\"hpa\\\":\" + String(pIn, 0) + \",\\\"t_ext\\\":\" + String(tExt, 1) + \"}\"); });\n}"],
+        ["  ecran.setCursor(0, 50); ecran.print(prev);", "  ecran.setCursor(0, 50); ecran.print(prev);\n  if (tExt > -100) { ecran.setCursor(80, 50); ecran.print(tExt, 1); ecran.print(\" ext\"); }"],
+        ["  delay(5000);\n}", `  tIn = t; hIn = h; pIn = p;
+  ext.requestTemperatures(); tExt = ext.getTempCByIndex(0);
+  if (tExt > -100 && tExt < 0.5) ntfy(0, "Gel dehors", "Il fait " + String(tExt, 1) + " C dehors.");
+  if (d < -4.0) ntfy(1, "Chute rapide de la pression", String(d, 1) + " hPa en 3 h : coup de vent ou orage possible.");
+  etatWeb = "Intérieur <b>" + String(t, 1) + " °C</b> · " + String(h, 0) + " %<br>Dehors <b>" + (tExt > -100 ? String(tExt, 1) + " °C" : String("--")) + "</b><br>Pression " + String(p, 0) + " hPa (" + String(d >= 0 ? "+" : "") + String(d, 1) + " en 3 h) : " + String(prev);
+  attendre(5000);
+}`]]);
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 110, autonome: USB5, bilanAlim: bilanUSB(1), blocs, fils, runs, extra, w12: 0, code, biblio: ["Adafruit BME280 Library", "Adafruit SSD1306", "Adafruit GFX Library"].concat(pro ? ["OneWire", "DallasTemperature (Miles Burton)"] : []), horsTotal: "",
+        conception: ["BME280 sur le même bus I2C que l'écran (adresses 0x76 et 0x3C). Il est HORS du boîtier, au bout de 10 à 20 cm de fil (sous le boîtier ou sur le côté, à l'abri du soleil) : dans le boîtier, l'ESP32 le chaufferait de 2 à 3 °C et fausserait la mesure. Seuls l'ESP32 et l'écran sont dans le boîtier.", "Tendance : la pression de l'heure comparée à celle d'il y a 3 h ; plus de 1,5 hPa de hausse = beau temps, plus de 1,5 hPa de baisse = dégradation."].concat(pro ? ["Sonde extérieure DS18B20 sous abri ; page web et page /json lue par le tableau de bord ; alertes gel dehors et chute de pression de plus de 4 hPa en 3 h."] : []),
+        montage: ["ESP32 et écran dans le boîtier (écran derrière une fenêtre découpée) ; BME280 à l'extérieur, relié par 4 fils de 10 à 20 cm qui sortent par un trou en bas.", "Téléverser ; si le BME280 n'est pas trouvé, remplacer 0x76 par 0x77."],
+        essais: [["Comparer avec un thermomètre de confiance après 30 min", "écart < 0,5 °C (sinon éloigner le capteur de la carte)"], ["Pression affichée / bulletin météo local (ramené au niveau de la mer)", "écart constant = altitude (≈ 1 hPa par 8 m)"]],
+        chaine: () => [[{ t: "Bloc USB 5 V", c: "#f08c00" }, { t: "ESP32", c: "#1c7ed6" }, { t: "BME280 + écran\n(bus I2C)", c: "#1c7ed6" }]],
+        alertes: [] };
+    },
+  };
+
+  // Pluviomètre
+  KITS.e_pluviometre = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — pluie du jour, d'hier, du mois, de l'année, intensité"], ["pro", "Pro — + alertes forte pluie et cumul important (gouttières, cave)"]] },
+      { id: "iMax", label: "Alerte au-dessus de", unit: "mm/h", type: "num", def: 20, min: 5, max: 80, si: (p) => p.niveau === "pro" },
+      { id: "cMax", label: "Alerte cumul de la journée", unit: "mm", type: "num", def: 30, min: 10, max: 150, si: (p) => p.niveau === "pro" },
+      { id: "dP", label: "Câble boîtier → pluviomètre", unit: "m", type: "num", def: 10, min: 1, max: 50 }],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesures", "pluie du jour, d'hier, du mois, de l'année, intensité sur 10 min", "idem"], ["Mémoire", "gardée en cas de coupure", "idem"], ["Alertes", "—", "forte pluie, gros cumul dans la journée"]],
+    evolution: "Même matériel : Pro ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["5V ← USB", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "pl", k: "auget", side: "L", titre: "Pluviomètre (contact ILS de l'auget)", pins: [["fil 1", null], ["fil 2", "GND"]] }); fils.push({ a: "pl.fil 1", b: "mcu.GPIO 27", t: "ON", lab: "1 impulsion = 0,28 mm" });
+      extra.push(["Condensateur 100 nF (antirebond, sur l'entrée)", 1, 0.2, "céramique 100 nF", "RS, Conrad"], ["Boîtier intérieur + presse-étoupe", 1, 6, "boîtier ABS", "Conrad, RS"], ["Support du pluviomètre (piquet ou équerre, bien horizontal)", 1, 8, "équerre inox", "magasins de bricolage"]);
+      runs.push({ a: "Pluviomètre (dehors, dégagé)", L: p.dP, ref: "câble 2 fils 0,5 mm² (ou celui du pluviomètre + boîte de jonction étanche)", note: "Pluviomètre horizontal, loin des arbres et des murs (au moins 2 fois leur hauteur)." });
+      let code = codeDe("e_pluviometre");
+      if (pro) code = repl(code, [["Preferences prefs;", "Preferences prefs;\n" + ntfyFn("pluie-maison-r6k2", 2)],
+        ["    intensite = tot * MM_PAR_BASCULE * 6.0;       // 10 min -> par heure", `    intensite = tot * MM_PAR_BASCULE * 6.0;       // 10 min -> par heure
+    if (intensite > ${Math.round(p.iMax)}) ntfy(0, "Forte pluie", String(intensite, 0) + " mm/h en ce moment (" + String(jour, 1) + " mm aujourd'hui) : gouttieres, regards, cave.");
+    if (jour > ${Math.round(p.cMax)}) ntfy(1, "Gros cumul de pluie", String(jour, 0) + " mm aujourd'hui.");`]]);
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 100, autonome: USB5, bilanAlim: bilanUSB(0.8), blocs, fils, runs, extra, w12: 0, code, biblio: [], horsTotal: "",
+        conception: ["L'auget bascule tous les 0,28 mm de pluie et ferme un contact (aimant + ILS) : l'ESP32 compte les impulsions par interruption, avec un antirebond de 200 ms.", "Cumuls jour, hier, mois, année gardés en mémoire (coupure de courant sans perte), remise à zéro à minuit avec l'heure d'Internet.", "Intensité sur les 10 dernières minutes en mm/h ; page /json pour le tableau de bord."].concat(pro ? ["Alertes au-dessus de " + Math.round(p.iMax) + " mm/h et au-delà de " + Math.round(p.cMax) + " mm dans la journée : le moment de vérifier gouttières, regards et cave."] : []),
+        montage: ["Pluviomètre horizontal (niveau à bulle), dégagé ; câble jusqu'au boîtier à l'intérieur.", "Étalonner : verser lentement 100 mL d'eau dans l'entonnoir et ajuster MM_PAR_BASCULE (surface de l'entonnoir sur la notice)."],
+        essais: [["Basculer l'auget 10 fois à la main", "2,8 mm affichés"], ["Couper puis remettre l'alimentation", "cumuls conservés"]],
+        chaine: () => [[{ t: "Bloc USB 5 V", c: "#f08c00" }, { t: "ESP32", c: "#1c7ed6" }, { t: "Contact de l'auget", c: "#0c8599" }]],
+        alertes: [] };
+    },
+  };
+
+  // Niveau de cuve
+  KITS.e_niveau_cuve = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — écran : %, litres"], ["pro", "Pro — + page web / tableau de bord, alertes cuve presque vide ou pleine"]] },
+      { id: "h", label: "Distance capteur → fond", unit: "cm", type: "num", def: 150, min: 50, max: 400 },
+      { id: "vol", label: "Volume de la cuve pleine", unit: "L", type: "num", def: 1000, min: 100, max: 20000, step: 100 },
+      { id: "dC", label: "Câble boîtier → capteur", unit: "m", type: "num", def: 3, min: 0.5, max: 10, step: 0.5 }],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesure", "ultrasons sans contact, moyenne de 5 mesures", "idem"], ["Affichage", "écran : %, litres, distance", "+ page web, données pour le tableau de bord"], ["Alertes", "—", "cuve sous 15 % (arrosage), cuve pleine (trop-plein)"]],
+    evolution: "Même matériel : Pro ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["5V ← USB", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "js", k: "jsn", side: "L", titre: "JSN-SR04T (sonde dans le couvercle)", pins: [["5V", "+5V"], ["GND", "GND"], ["TRIG", null], ["ECHO (1 kΩ / 2 kΩ)", null]] }); fils.push({ a: "js.TRIG", b: "mcu.GPIO 5", t: "DATA" }, { a: "js.ECHO (1 kΩ / 2 kΩ)", b: "mcu.GPIO 18", t: "DATA", lab: "5 V → 3,3 V" });
+      blocs.push({ id: "ol", k: "oled", side: "R", titre: "Écran OLED", pins: [["VCC", "3V3"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "ol.SDA", b: "mcu.GPIO 21", t: "I2C" }, { a: "ol.SCL", b: "mcu.GPIO 22", t: "I2C" });
+      extra.push(["Résistances 1 kΩ et 2 kΩ (pont sur ECHO)", 1, 0.2, "1/4 W", "RS, Conrad"], ["Boîtier étanche + presse-étoupe", 1, 7, "boîtier IP65", "RS, Conrad"]);
+      runs.push({ a: "Capteur à ultrasons (dans le couvercle de la cuve)", L: p.dC, ref: "câble du JSN-SR04T (2,5 m) ; au-delà, 4 × 0,25 mm² blindé", note: "Sonde verticale, au centre, loin des parois et du trop-plein (échos parasites) ; 20 cm de zone morte sous la sonde." });
+      let code = repl(codeDe("e_niveau_cuve"), [["const float HAUTEUR_CUVE = 100.0;", "const float HAUTEUR_CUVE = " + Number(p.h).toFixed(1) + ";"], ["const float LITRES_PLEIN = 1000.0;", "const float LITRES_PLEIN = " + Number(p.vol).toFixed(1) + ";"]]);
+      if (pro) code = webESP("Cuve", "cuve-maison-p9a7") + repl(code, [["Adafruit_SSD1306 ecran(128, 64, &Wire, -1);", "Adafruit_SSD1306 ecran(128, 64, &Wire, -1);\nfloat pctW = -1, litresW = 0;"],
+        ["  ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C); ecran.setTextColor(SSD1306_WHITE);\n}", "  ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C); ecran.setTextColor(SSD1306_WHITE);\n  wifiDemarre();\n  web.on(\"/json\", []() { web.send(200, \"application/json\", \"{\\\"pct\\\":\" + String(pctW, 0) + \",\\\"litres\\\":\" + String(litresW, 0) + \"}\"); });\n}"],
+        ["    ecran.print((int)(pct * LITRES_PLEIN / 100)); ecran.print(\" L   (\"); ecran.print(d, 0); ecran.print(\" cm)\");", "    ecran.print((int)(pct * LITRES_PLEIN / 100)); ecran.print(\" L   (\"); ecran.print(d, 0); ecran.print(\" cm)\");\n    pctW = pct; litresW = pct * LITRES_PLEIN / 100;"],
+        ["  delay(10000);\n}", `  if (!n) { etatWeb = "<b>Pas d'écho</b> : vérifier le capteur"; ntfy(2, "Cuve : capteur muet", "Pas d'echo du capteur a ultrasons."); }
+  else { etatWeb = "Cuve <b>" + String(pctW, 0) + " %</b><br>" + String(litresW, 0) + " L";
+    if (pctW < 15) ntfy(0, "Cuve presque vide", String(litresW, 0) + " L restants (" + String(pctW, 0) + " %)."); if (pctW > 97) ntfy(1, "Cuve pleine", "Le trop-plein va couler."); }
+  attendre(10000);
+}`]]);
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 110, autonome: USB5, bilanAlim: bilanUSB(1.2), blocs, fils, runs, extra, w12: 0, code, biblio: ["Adafruit SSD1306", "Adafruit GFX Library"], horsTotal: "",
+        conception: ["Capteur à ultrasons étanche dans le couvercle : il mesure la distance jusqu'à l'eau, sans contact (rien ne s'encrasse).", "Pourcentage calculé entre « plein » (20 cm sous la sonde, sa zone morte) et le fond à " + p.h + " cm ; litres = pourcentage × " + p.vol + " L (juste pour une cuve à parois droites).", "La sortie ECHO du capteur est en 5 V : pont 1 kΩ / 2 kΩ pour la ramener à 3,3 V (l'ESP32 ne supporte pas le 5 V)."].concat(pro ? ["Page web et /json (lus par le tableau de bord et par la pompe de récupération) ; alertes sous 15 %, cuve pleine, capteur muet."] : []),
+        montage: ["Percer le couvercle au diamètre de la sonde, la monter verticale, au centre.", "Mesurer au mètre la distance sonde → fond et la reporter dans HAUTEUR_CUVE.", "Téléverser."],
+        essais: [["Mesurer le niveau à la règle", "écart < 2 cm"], ["Débrancher la sonde", "« pas d'écho »" + (pro ? ", alerte" : "")]],
+        chaine: () => [[{ t: "Bloc USB 5 V", c: "#f08c00" }, { t: "ESP32", c: "#1c7ed6" }, { t: "JSN-SR04T + écran", c: "#1c7ed6" }]],
+        alertes: [] };
+    },
+  };
+
+  // Thermomètre d'alambic
+  KITS.e_thermo_alambic = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, écran, bips aux changements de phase"], ["pro", "Pro — ESP32 : + page web et message à chaque phase (rester près de l'alambic)"]] },
+      { id: "tC", label: "Début du cœur (vapeur)", unit: "°C", type: "num", def: 80, min: 76, max: 86, step: 0.5 },
+      { id: "tQ", label: "Début des queues (vapeur)", unit: "°C", type: "num", def: 92, min: 86, max: 96, step: 0.5 }],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesures", "vapeur au chapiteau, eau de sortie du condenseur, vitesse de montée", "idem"], ["Phases", "chauffe, têtes, cœur, queues, fin ; bips", "idem + message sur le téléphone"], ["Condenseur", "bip si l'eau de sortie dépasse 45 °C", "idem + message"]],
+    evolution: "Même boîtier, mêmes sondes : on remplace le Nano par l'ESP32.",
+    build(p) {
+      const pro = p.niveau === "pro", V = pro ? "3V3" : "+5V", pin = (n, g) => pro ? "GPIO " + g : n, blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: pro ? "esp32" : "nano", side: "M", titre: pro ? "ESP32 DevKit" : "Arduino Nano", pins: [["5V ← USB", "+5V"], ["GND", "GND"]].concat(pro ? [["3V3 (sortie)", "3V3"]] : []) });
+      blocs.push({ id: "ds", k: "ds18", q: 2, side: "L", titre: "2 sondes DS18B20 inox (vapeur, eau de sortie)", pins: [["rouge", V], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers " + V + ")", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers " + V + ")", b: "mcu." + pin("D2", 4), t: "DATA" });
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton « passe »", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu." + pin("D3", 27), t: "ON" });
+      blocs.push({ id: "ol", k: "oled", side: "R", titre: "Écran OLED", pins: [["VCC", V], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "ol.SDA", b: "mcu." + pin("A4", 21), t: "I2C" }, { a: "ol.SCL", b: "mcu." + pin("A5", 22), t: "I2C" });
+      blocs.push({ id: "bz", k: "buzzer", side: "R", titre: "Buzzer", pins: [["+", null], ["−", "GND"]] }); fils.push({ a: "bz.+", b: "mcu." + pin("D6", 25), t: "ON" });
+      extra.push(["Doigt de gant inox Ø 6 mm pour le chapiteau (la sonde ne touche jamais l'alcool)", 1, 12, "doigt de gant inox 6 mm", "boutiques de distillation"], ["Boîtier + résistance 4,7 kΩ", 1, 6, "boîtier ABS", "Conrad, RS"]);
+      runs.push({ a: "Sonde vapeur (doigt de gant du chapiteau)", L: 1.5, ref: "câble silicone de la sonde (pas de PVC près de la chauffe)", note: "Sonde en contact avec le fond du doigt de gant (pâte thermique)." }, { a: "Sonde eau de sortie du condenseur", L: 1.5, ref: "câble de la sonde", note: "Collée sur le tuyau de sortie d'eau, sous isolant." });
+      let code = repl(codeDe("e_thermo_alambic"), [["const float T_COEUR = 80.0;", "const float T_COEUR = " + Number(p.tC).toFixed(1) + ";"], ["const float T_QUEUES = 92.0;", "const float T_QUEUES = " + Number(Math.max(p.tQ, p.tC + 4)).toFixed(1) + ";"]]);
+      if (pro) code = webESP("Alambic", "alambic-maison-e1u5") + repl(code, [["const int PIN_SONDES = 2;", "const int PIN_SONDES = 4;"], ["const int PIN_BOUTON = 3;", "const int PIN_BOUTON = 27;"], ["const int PIN_BUZ = 6;", "const int PIN_BUZ = 25;"],
+        ["  Serial.begin(9600);", "  Serial.begin(115200); wifiDemarre();"],
+        ['Serial.print("Phase : "); Serial.println(nomPhase()); }', 'Serial.print("Phase : "); Serial.println(nomPhase()); ntfy(phase, String("Alambic : ") + nomPhase(), "Vapeur " + String(tv, 1) + " C."); }'],
+        ["  if (eauChaude && t - tBip > 10000) { tBip = t; bip(2); }", "  if (eauChaude && t - tBip > 10000) { tBip = t; bip(2); ntfy(5, \"Alambic : eau du condenseur trop chaude\", \"Augmenter le debit d'eau.\"); }"],
+        ["  delay(1000);\n}", "  etatWeb = String(passe == 1 ? \"1re passe\" : \"Bonne chauffe\") + \" · \" + String(mn) + \" min<br>Vapeur <b>\" + String(tv, 1) + \" °C</b> (\" + String(vitesse, 1) + \" °C/min)<br>Phase : <b>\" + String(nomPhase()) + \"</b><br>Eau de sortie \" + String(te, 1) + \" °C\";\n  attendre(1000);\n}"]]);
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 110, autonome: USB5, bilanAlim: bilanUSB(pro ? 1 : 0.4), blocs, fils, runs, extra, w12: 0, code, biblio: ["OneWire", "DallasTemperature (Miles Burton)", "Adafruit SSD1306", "Adafruit GFX Library"], horsTotal: "hors alambic",
+        conception: ["Deux sondes sur un seul fil : vapeur au chapiteau (dans un doigt de gant inox, jamais au contact de l'alcool) et eau de sortie du condenseur.", "Bonne chauffe : têtes jusqu'à " + fr(p.tC, 1) + " °C, cœur jusqu'à " + fr(Math.max(p.tQ, p.tC + 4), 1) + " °C, puis queues ; bips à chaque changement. Les seuils guident, le nez et l'alcoomètre décident.", "Eau de sortie au-dessus de 45 °C : le condenseur sature, des vapeurs d'alcool s'échappent (danger d'incendie) → bips.", "Alimentation USB (batterie), boîtier loin de la flamme et des vapeurs."].concat(pro ? ["Messages à chaque phase et si le condenseur sature : utile pour noter, pas pour s'éloigner."] : []),
+        montage: ["Doigt de gant dans le chapiteau, sonde au fond avec de la pâte thermique.", "Identifier les sondes au moniteur série (en chauffer une dans la main) et corriger I_VAPEUR / I_EAU.", "Téléverser."],
+        essais: [["Sonde vapeur dans l'eau bouillante", "99 à 100 °C (au niveau de la mer)"], ["Sonde eau dans de l'eau à 50 °C", "bips « eau chaude »"]],
+        chaine: () => [[{ t: "Batterie USB\nou bloc 5 V", c: "#f08c00" }, { t: pro ? "ESP32" : "Nano", c: "#1c7ed6" }, { t: "Sondes + écran\n+ buzzer", c: "#1c7ed6" }]],
+        alertes: ["Ne jamais laisser un alambic en chauffe sans surveillance, même avec les messages. La distillation d'alcool est réglementée : vérifier ce qui est permis chez soi."] };
+    },
+  };
+
+  // Thermomètre de fumoir / four
+  KITS.e_thermo_fumoir = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — écran et buzzer hors de la plage"], ["pro", "Pro — + page web et message sur le téléphone"]] },
+      { id: "mode", label: "Fumage", type: "sel", def: "chaud", options: [["chaud", "À chaud (90–120 °C)"], ["froid", "À froid (20–30 °C)"]] }],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesure", "thermocouple K jusqu'à 400 °C", "idem"], ["Alarme", "buzzer et écran hors de la plage", "idem + message sur le téléphone, page web"]],
+    evolution: "Même matériel : Pro ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", chaud = p.mode === "chaud", blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["5V ← USB", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "tc", k: "max6675", side: "L", titre: "MAX6675 + thermocouple K", pins: [["VCC", "3V3"], ["GND", "GND"], ["SO", null], ["CS", null], ["SCK", null]] }); fils.push({ a: "tc.SO", b: "mcu.GPIO 19", t: "SPI" }, { a: "tc.CS", b: "mcu.GPIO 5", t: "SPI" }, { a: "tc.SCK", b: "mcu.GPIO 18", t: "SPI" });
+      blocs.push({ id: "ol", k: "oled", side: "R", titre: "Écran OLED", pins: [["VCC", "3V3"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "ol.SDA", b: "mcu.GPIO 21", t: "I2C" }, { a: "ol.SCL", b: "mcu.GPIO 22", t: "I2C" });
+      blocs.push({ id: "bz", k: "buzzer", side: "R", titre: "Buzzer", pins: [["+", null], ["−", "GND"]] }); fils.push({ a: "bz.+", b: "mcu.GPIO 4", t: "ON" });
+      extra.push(["Boîtier + passe-câble", 1, 6, "boîtier ABS", "Conrad, RS"]);
+      runs.push({ a: "Thermocouple (au centre du fumoir, à hauteur des aliments)", L: 1.5, ref: "câble du thermocouple (gaine tressée inox)", note: "Ne pas rallonger avec du fil de cuivre ordinaire : câble de compensation type K seulement." });
+      let code = codeDe("e_thermo_fumoir");
+      if (!chaud) code = repl(code, [["float MIN_C = 90, MAX_C = 120;", "float MIN_C = 20, MAX_C = 30;"]]);
+      if (pro) code = webESP("Fumoir", "fumoir-maison-j4s8") + repl(code, [["  delay(500);\n}", "  delay(500); wifiDemarre();\n}"],
+        ["  delay(1000);\n}", "  if (alarme) ntfy(0, t < MIN_C ? \"Fumoir trop froid\" : \"Fumoir trop chaud\", String(t, 0) + \" C (plage \" + String(MIN_C, 0) + \" - \" + String(MAX_C, 0) + \").\");\n  if (isnan(t)) ntfy(1, \"Fumoir : thermocouple\", \"Thermocouple debranche ou casse.\");\n  etatWeb = \"Fumoir <b>\" + (isnan(t) ? String(\"--\") : String(t, 0) + \" °C\") + \"</b><br>Plage \" + String(MIN_C, 0) + \" – \" + String(MAX_C, 0) + \" °C\" + String(alarme ? \"<br><b>HORS PLAGE</b>\" : \"\");\n  attendre(1000);\n}"]]);
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 110, autonome: USB5, bilanAlim: bilanUSB(1), blocs, fils, runs, extra, w12: 0, code, biblio: ["MAX6675 library (Adafruit)", "Adafruit SSD1306", "Adafruit GFX Library"], horsTotal: "hors fumoir",
+        conception: ["Thermocouple K et module MAX6675 : mesure jusqu'à 400 °C, la sonde supporte la fumée et la chaleur que ne supporterait pas une DS18B20.", "Plage " + (chaud ? "90–120 °C (fumage à chaud)" : "20–30 °C (fumage à froid : au-delà, le poisson cuit et se gâte)") + " ; buzzer et message à l'écran hors de la plage.", "Boîtier loin du foyer, seul le thermocouple entre dans le fumoir."].concat(pro ? ["Page web et message sur le téléphone hors de la plage ou si le thermocouple est débranché."] : []),
+        montage: ["Percer le fumoir, passer la tige du thermocouple au centre, à hauteur des aliments.", "Téléverser ; ajuster MIN_C / MAX_C selon la recette."],
+        essais: [["Thermocouple dans l'eau bouillante", "98 à 101 °C (le MAX6675 est précis à ± 2 °C)"], ["Débrancher le thermocouple", "« -- » à l'écran" + (pro ? ", message" : "")]],
+        chaine: () => [[{ t: "Bloc USB 5 V", c: "#f08c00" }, { t: "ESP32", c: "#1c7ed6" }, { t: "MAX6675 + écran\n+ buzzer", c: "#1c7ed6" }]],
+        alertes: [] };
+    },
+  };
+  // =====================================================================================================
+  // éclairage, jardin, abri : dernière vague
+  Object.assign(LIB, {
+    ws2812: { nom: "Ruban LED adressable WS2812B 5 V, 60 LED/m, en profilé alu avec diffuseur", ref: "ruban WS2812B IP30 (intérieur) ; profilé alu 17 mm", ou: "AZ-Delivery, Amazon, Conrad", prix: 0, din: 0 },
+    ttp223: { w: 15, h: 11, nom: "Capteur tactile capacitif TTP223 (sous le bois, jusqu'à 5 mm)", ref: "module TTP223", ou: "AZ-Delivery, Gotronic", prix: 1, din: 0, ma5: 2 },
+    am312: { nom: "Petit détecteur PIR AM312 (encastrable Ø 10 mm)", ref: "AM312 / HW-740 (2,7 à 12 V, sortie 3,3 V), ≈ 1 à 2 € ; vendu en lot de 5 sur eBay / AliExpress", ou: "eBay, AliExpress, Amazon", prix: 2, din: 0, ma5: 1 },
+    debitYF: { nom: "Débitmètre à effet Hall YF-B5 ¾\" + pont 10 kΩ / 20 kΩ", ref: "YF-B5 (≈ 660 impulsions / L)", ou: "Gotronic, AZ-Delivery", prix: 9, din: 0, ma5: 15 },
+  });
+
+  // Escalier progressif
+  KITS.e_escalier = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, vague de lumière dans le sens de la marche"], ["pro", "Pro — ESP32 : page web (passages, forcer l'éclairage), adaptateur de niveau 5 V"]] },
+      { id: "nm", label: "Nombre de marches", type: "num", def: 14, min: 4, max: 25 },
+      { id: "lpm", label: "LED par marche", type: "num", def: 10, min: 4, max: 30 },
+      { id: "lum", label: "Luminosité", unit: "%", type: "num", def: 30, min: 10, max: 100, step: 5 }],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Éclairage", "marche par marche, dans le sens du passage, blanc chaud", "idem"], ["Détection", "un détecteur en bas, un en haut ; reste allumé 20 s après le dernier mouvement", "idem"], ["Suivi", "—", "page web : nombre de passages, bouton « allumer »"]],
+    evolution: "Même ruban, mêmes détecteurs : on remplace le Nano par l'ESP32 et on ajoute l'adaptateur de niveau.",
+    build(p) {
+      const pro = p.niveau === "pro", n = Math.round(p.nm) * Math.round(p.lpm), I = n * 0.06 * p.lum / 100 + 0.3, Ia = Math.ceil(I * 1.3);
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: pro ? "esp32" : "nano", side: "M", titre: pro ? "ESP32 DevKit" : "Arduino Nano", pins: [["5V ← alimentation 5 V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "pb", k: "am312", side: "L", titre: "Détecteur bas (1re marche)", pins: [["VCC", "+5V"], ["GND", "GND"], ["OUT", null]] }, { id: "ph", k: "am312", side: "L", titre: "Détecteur haut (dernière marche)", pins: [["VCC", "+5V"], ["GND", "GND"], ["OUT", null]] });
+      fils.push({ a: "pb.OUT", b: "mcu." + (pro ? "GPIO 27" : "D2"), t: "ON" }, { a: "ph.OUT", b: "mcu." + (pro ? "GPIO 32" : "D3"), t: "ON" });
+      blocs.push({ id: "rb", k: "ws2812", side: "R", titre: "Ruban WS2812B (" + n + " LED)", pins: [["DIN (330 Ω" + (pro ? ", 74AHCT125" : "") + ")", null], ["5V ← alimentation (1 000 µF)", "+5V"], ["GND", "GND"]] }); fils.push({ a: "rb.DIN (330 Ω" + (pro ? ", 74AHCT125" : "") + ")", b: "mcu." + (pro ? "GPIO 16" : "D6"), t: "DATA" });
+      extra.push(["Ruban WS2812B 60 LED/m : " + fr(n / 60, 1) + " m + profilés alu", 1, Math.round(n / 60 * 12 + Math.round(p.nm) * 3), "WS2812B IP30 60 LED/m", "AZ-Delivery, Amazon"], ["Condensateur 1 000 µF 10 V + résistance 330 Ω", 1, 1, "électrolytique 1 000 µF", "RS, Conrad"], ["Câble 2 × 1,5 mm² (5 V le long de l'escalier, réinjecté tous les 2 m)", 1, 8, "câble souple 2 × 1,5", "magasins de bricolage"]);
+      if (pro) extra.push(["Adaptateur de niveau 74AHCT125 (3,3 V → 5 V pour le signal du ruban)", 1, 2, "74AHCT125N", "RS, Gotronic"]);
+      runs.push({ a: "Ruban sous les marches (signal + 5 V)", L: Math.round(p.nm) * 0.3, ref: "ruban en continu, fils 3 × 0,5 mm² entre les marches", note: "Réinjecter le 5 V tous les 2 m environ (sinon les dernières marches jaunissent)." }, { a: "Détecteurs bas et haut", L: Math.round(p.nm) * 0.3 + 1, ref: "câble 3 × 0,25 mm²", note: "Détecteurs dans la contremarche, à 20 cm du sol, visant le palier." });
+      let code = repl(codeDe("e_escalier"), [["const int MARCHES = 14;", "const int MARCHES = " + Math.round(p.nm) + ";"], ["const int LED_PAR_MARCHE = 10;", "const int LED_PAR_MARCHE = " + Math.round(p.lpm) + ";"], ["ruban.setBrightness(80);", "ruban.setBrightness(" + Math.round(p.lum * 2.55) + ");"]]);
+      if (pro) code = webESP("Escalier", "escalier-maison-l2q8") + repl(code, [["const int PIN_LED = 6, PIR_BAS = 2, PIR_HAUT = 3;", "const int PIN_LED = 16, PIR_BAS = 27, PIR_HAUT = 32;\nunsigned long passages = 0; bool force = false;"],
+        ["ruban.begin();", "wifiDemarre(); web.on(\"/allume\", []() { force = true; web.sendHeader(\"Location\", \"/\"); web.send(303); }); ruban.begin();"],
+        ["void loop() {\n", "void loop() {\n  web.handleClient();\n  etatWeb = \"Passages depuis le démarrage : <b>\" + String(passages) + \"</b><br><a href='/allume'>Allumer l'escalier</a>\";\n"],
+        ["  if (bas || haut) {\n", "  if (bas || haut || force) {\n    passages++; force = false;\n"],
+        ["t = millis(); delay(50); }", "t = millis(); attendre(50); }"]]);
+      return { boitier: "meuble", lieu: "sous l'escalier", plaqueL: 110, autonome: ["Alimentation 5 V " + Ia + " A " + (Ia <= 4 ? "(bloc secteur certifié)" : "(Mean Well LRS-" + (Ia <= 7 ? 35 : Ia <= 10 ? 50 : 100) + "-5 dans un boîtier fermé)"), Ia <= 4 ? 14 : 22, Ia <= 4 ? "bloc 5 V certifié CE" : "Mean Well LRS-" + (Ia <= 7 ? 35 : Ia <= 10 ? 50 : 100) + "-5", "RS, Farnell, Conrad"], bilanAlim: [n + " LED à " + p.lum + " % de luminosité en blanc chaud ≈ " + fr(I, 1) + " A sous 5 V ; alimentation " + Ia + " A (30 % de marge).", "Au repos, ruban éteint : moins de 0,5 W."], blocs, fils, runs, extra, w12: 0, code, biblio: ["Adafruit NeoPixel"], horsTotal: "",
+        conception: ["Ruban adressable : chaque marche s'allume l'une après l'autre dans le sens du passage (montée ou descente), puis s'éteint dans le même sens 20 s après le dernier mouvement.", "Deux petits détecteurs AM312 encastrés dans les contremarches du bas et du haut.", "Protection du ruban : condensateur 1 000 µF sur l'alimentation, résistance 330 Ω sur le signal ; 5 V réinjecté tous les 2 m."].concat(pro ? ["ESP32 en 3,3 V : un adaptateur 74AHCT125 remet le signal en 5 V (sans lui, le ruban scintille parfois). Page web : passages, bouton « allumer »."] : []),
+        montage: ["Profilés alu sous le nez de chaque marche, ruban en continu (une coupe et 3 fils par marche).", "Alimentation et carte dans un boîtier sous l'escalier ; GND commun entre alimentation, carte et ruban.", "Téléverser ; régler MARCHES et LED_PAR_MARCHE si besoin."],
+        essais: [["Passer devant le détecteur du bas", "vague montante"], ["Passer devant celui du haut", "vague descendante"], ["Luminosité maxi, multimètre en série", "courant < " + Ia + " A"]],
+        chaine: () => [[{ t: "Alimentation 5 V\n" + Ia + " A", c: "#f08c00" }, { t: pro ? "ESP32" : "Nano", c: "#1c7ed6" }, { t: "Ruban " + n + " LED", c: "#c2255c" }]],
+        alertes: [] };
+    },
+  };
+
+  // Ruban à détection de mouvement
+  KITS.e_veilleuse_pir = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, détecteur, crépuscule, fondu"]] },
+      { id: "m", label: "Longueur de ruban 12 V", unit: "m", type: "num", def: 2, min: 0.5, max: 5, step: 0.5 },
+      { id: "wpm", label: "Puissance du ruban", unit: "W/m", type: "num", def: 4.8, min: 2, max: 14, step: 0.1 }],
+    niveaux: [["base", "Base"]],
+    compare: [["Fonction", "s'allume en douceur au passage, seulement s'il fait sombre ; s'éteint 60 s après"]],
+    evolution: "",
+    build(p) {
+      const W = p.m * p.wpm, blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "nano", side: "M", titre: "Arduino Nano", pins: [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "pir", k: "am312", side: "L", titre: "Détecteur PIR", pins: [["VCC", "+5V"], ["GND", "GND"], ["OUT", null]] }); fils.push({ a: "pir.OUT", b: "mcu.D2", t: "ON" });
+      blocs.push({ id: "ldr", k: "ldr", side: "L", titre: "Photorésistance (10 kΩ vers GND)", pins: [["patte 1", "+5V"], ["patte 2", null]] }); fils.push({ a: "ldr.patte 2", b: "mcu.A0", t: "AN" });
+      blocs.push({ id: "out", k: "mosfet", side: "R", titre: "MOSFET → ruban 12 V", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → − du ruban", null]] }); fils.push({ a: "out.SIG", b: "mcu.D9", t: "PWM" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      extra.push(["Ruban LED 12 V blanc chaud " + p.m + " m + profilé alu", 1, Math.round(p.m * 6 + 5), "ruban 12 V 2 700 K", "Conrad, magasins de bricolage"]);
+      runs.push({ a: "Ruban LED 12 V", L: p.m, ref: "fils 2 × 0,75 mm²", note: "Alimenter le ruban par une extrémité jusqu'à 5 m." });
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 110, blocs, fils, runs, extra, w12: W, code: codeDe("e_veilleuse_pir"), biblio: [], horsTotal: "",
+        conception: ["Le ruban s'allume en fondu (2 s) au passage, seulement s'il fait sombre (photorésistance), et s'éteint en fondu 60 s après le dernier mouvement.", "Ruban " + fr(W, 1) + " W commandé par un MOSFET logique ; bloc secteur 12 V certifié, aucun 230 V dans le boîtier."],
+        montage: ["Détecteur visant le passage, photorésistance à l'abri de la lumière du ruban.", "Régler le convertisseur à 5,1 V, téléverser, lire la valeur de lumière au moniteur série et ajuster SEUIL_NUIT."],
+        essais: [["Passer de nuit", "allumage progressif"], ["Passer en plein jour", "rien ne s'allume"]],
+        chaine: (r) => [[{ t: "Bloc 12 V", c: "#d62828" }, { t: "MOSFET → ruban\n" + fr(W, 1) + " W", c: "#c2255c" }, { t: "Convertisseur 5 V\nNano", c: "#f08c00" }]],
+        alertes: [] };
+    },
+  };
+
+  // Lampe tactile
+  KITS.e_lampe_tactile = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, 4 intensités, appui long = éteindre"]] },
+      { id: "w", label: "Puissance des LED 12 V", unit: "W", type: "num", def: 6, min: 1, max: 24 }],
+    niveaux: [["base", "Base"]],
+    compare: [["Fonction", "appui court : intensité suivante (4 niveaux), appui long : extinction, fondu"]],
+    evolution: "",
+    build(p) {
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "nano", side: "M", titre: "Arduino Nano", pins: [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "tt", k: "ttp223", side: "L", titre: "Capteur tactile TTP223", pins: [["VCC", "+5V"], ["GND", "GND"], ["SIG", null]] }); fils.push({ a: "tt.SIG", b: "mcu.D3", t: "ON" });
+      blocs.push({ id: "out", k: "mosfet", side: "R", titre: "MOSFET → LED 12 V", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → − des LED", null]] }); fils.push({ a: "out.SIG", b: "mcu.D9", t: "PWM" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      extra.push(["LED 12 V blanc chaud " + p.w + " W (ruban ou module COB) + dissipateur alu", 1, 8, "COB 12 V 2 700 K", "Conrad, AZ-Delivery"]);
+      runs.push({ a: "LED dans l'abat-jour", L: 0.5, ref: "fils 2 × 0,5 mm²", note: "LED collée sur un dissipateur alu (elles chauffent)." }, { a: "Zone tactile", L: 0.2, ref: "feuille de cuivre ou d'alu sous le bois, reliée au TTP223", note: "Épaisseur de bois jusqu'à 5 mm ; pas de métal relié à la terre à proximité." });
+      return { boitier: "meuble", lieu: "dans le pied de la lampe", plaqueL: 90, blocs, fils, runs, extra, w12: p.w, code: codeDe("e_lampe_tactile"), biblio: [], horsTotal: "hors pied de lampe",
+        conception: ["Capteur tactile capacitif sous le bois : on touche le pied de la lampe, pas de bouton visible.", "Appui court : intensité suivante (éteint, veilleuse, lecture, plein) ; appui long : extinction ; changements en fondu.", "Bloc secteur 12 V certifié : aucun 230 V dans la lampe."],
+        montage: ["Coller une pastille de cuivre de 3 × 3 cm sous la zone à toucher, reliée au TTP223.", "Régler le convertisseur à 5,1 V, téléverser."],
+        essais: [["Toucher le pied", "intensité suivante"], ["Appui long", "extinction"]],
+        chaine: () => [[{ t: "Bloc 12 V", c: "#d62828" }, { t: "MOSFET → LED\n" + p.w + " W", c: "#c2255c" }, { t: "Convertisseur 5 V\nNano", c: "#f08c00" }]],
+        alertes: [] };
+    },
+  };
+
+  // Thermomètre de compost
+  KITS.e_compost = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, écran, conseil « retourner le tas »"]] },
+      { id: "air", label: "Sonde d'air (comparaison)", type: "sel", def: "oui", options: [["oui", "Oui"], ["non", "Non"]] }],
+    niveaux: [["base", "Base"]],
+    compare: [["Fonction", "température au cœur du tas, maxi atteint, jours au-dessus de 55 °C, conseil : retourner, arroser, compost mûr"]],
+    evolution: "",
+    build(p) {
+      const blocs = [], fils = [], runs = [], extra = [], air = p.air === "oui";
+      blocs.push({ id: "mcu", k: "nano", side: "M", titre: "Arduino Nano", pins: [["5V ← USB", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "ds", k: "ds18", q: air ? 2 : 1, side: "L", titre: "DS18B20 : tige inox au cœur" + (air ? " + sonde d'air" : ""), pins: [["rouge", "+5V"], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers 5V)", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers 5V)", b: "mcu.D2", t: "DATA" });
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton « tas retourné »", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu.D3", t: "ON" });
+      blocs.push({ id: "ol", k: "oled", side: "R", titre: "Écran OLED", pins: [["VCC", "+5V"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "ol.SDA", b: "mcu.A4", t: "I2C" }, { a: "ol.SCL", b: "mcu.A5", t: "I2C" });
+      extra.push(["Tube inox Ø 8 mm, 50 cm, bouché en pointe (la sonde dedans, pâte thermique au fond)", 1, 10, "tube inox 8 × 1", "Würth, quincailleries"], ["Boîtier étanche + résistance 4,7 kΩ", 1, 7, "boîtier IP65", "RS, Conrad"]);
+      runs.push({ a: "Sonde au cœur du tas", L: 2, ref: "câble de la sonde (PVC : le cœur du tas ne dépasse pas 75 °C)", note: "Planter la tige au centre, à mi-hauteur." });
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 100, autonome: ["Batterie USB 10 000 mAh (≈ 10 jours) ou bloc USB 5 V", 15, "batterie USB", "magasins"], bilanAlim: ["Nano + écran ≈ 0,3 W : une batterie USB de 10 000 mAh tient environ 10 jours (le temps d'une montée en température)."], blocs, fils, runs, extra, w12: 0, code: codeDe("e_compost"), biblio: ["OneWire", "DallasTemperature (Miles Burton)", "Adafruit SSD1306", "Adafruit GFX Library"], horsTotal: "",
+        conception: ["Sonde dans une tige inox au cœur du tas" + (air ? ", deuxième sonde dans l'air pour comparer" : "") + " ; mesure toutes les 10 min, bilan horaire gardé en mémoire (coupure de batterie sans perte).", "Conseils : trop chaud au-dessus de 70 °C, « retourner » quand la température redescend nettement après un pic au-dessus de 50 °C, « froid » si le tas ne chauffe pas (azote, eau), compost presque mûr quand il reste à la température de l'air.", "Bouton « tas retourné » : remet le suivi à zéro."],
+        montage: ["Glisser la sonde au fond du tube inox avec de la pâte thermique, refermer avec du mastic.", "Téléverser, planter la tige au centre du tas."],
+        essais: [["Tige dans l'eau à 60 °C", "60 ± 1 °C, « phase chaude »"]],
+        chaine: () => [[{ t: "Batterie USB", c: "#f08c00" }, { t: "Nano", c: "#1c7ed6" }, { t: "Sondes + écran", c: "#1c7ed6" }]],
+        alertes: [] };
+    },
+  };
+
+  // Humidimètre à bois
+  KITS.e_humidite_bois = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, pointes, 4 essences, écran"]] }],
+    niveaux: [["base", "Base"]],
+    compare: [["Fonction", "taux d'humidité de 10 à 28 %, essence au choix, verdict « sec / presque / vert »"]],
+    evolution: "",
+    build() {
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "nano", side: "M", titre: "Arduino Nano", pins: [["VIN ← pile 9 V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "pt", titre: "Pointes inox (25 mm d'écart)", side: "L", pins: [["pointe 1", "+5V"], ["pointe 2 (10 MΩ + 100 nF vers GND)", null]] }); fils.push({ a: "pt.pointe 2 (10 MΩ + 100 nF vers GND)", b: "mcu.A0", t: "AN" });
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton « essence »", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu.D2", t: "ON" });
+      blocs.push({ id: "ol", k: "oled", side: "R", titre: "Écran OLED", pins: [["VCC", "+5V"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "ol.SDA", b: "mcu.A4", t: "I2C" }, { a: "ol.SCL", b: "mcu.A5", t: "I2C" });
+      extra.push(["Résistance 10 MΩ 1 % + condensateur 100 nF", 1, 0.5, "10 MΩ film métallique", "RS, Conrad"], ["2 pointes inox (vis ou clous) dans un manche isolant", 1, 2, "vis inox Ø 3", "Würth"], ["Boîtier (à imprimer, fiche 3D) + interrupteur", 1, 3, "", ""]);
+      runs.push({ a: "Pointes", L: 0.3, ref: "fil 2 × 0,25 mm² court et isolé", note: "Garder les fils courts et propres : à 10 MΩ, les doigts et l'humidité faussent la mesure." });
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 80, autonome: ["Pile 9 V + coupleur + interrupteur", 5, "pile alcaline 9 V", "magasins"], bilanAlim: ["Nano + écran ≈ 30 mA : une pile 9 V dure une dizaine d'heures de mesure ; interrupteur pour l'éteindre."], blocs, fils, runs, extra, w12: 0, code: codeDe("e_humidite_bois"), biblio: ["Adafruit SSD1306", "Adafruit GFX Library"], horsTotal: "",
+        conception: ["Mesure de la résistance du bois entre deux pointes : plus il est sec, plus elle est grande (de 0,2 MΩ à 28 % à plus de 1 000 MΩ sous 10 %). Table de référence du bois résineux, corrigée par essence.", "Verdict : sous 20 % bon à brûler, 20–25 % encore 2 à 6 mois, au-delà laisser sécher."],
+        montage: ["Fendre une bûche et mesurer au milieu de la face fendue, pointes dans le sens du fil.", "Comparer une fois avec un humidimètre du commerce et régler CORR."],
+        essais: [["Pointes en l'air", "« Planter les pointes »"], ["Bois de l'année / bois de 2 ans", "nettement plus de 25 % / moins de 20 %"]],
+        chaine: () => [[{ t: "Pile 9 V", c: "#d62828" }, { t: "Nano", c: "#1c7ed6" }, { t: "Pointes + écran", c: "#1c7ed6" }]],
+        alertes: [] };
+    },
+  };
+
+  // Compteur d'eau de pluie utilisée
+  KITS.e_compteur_pluie = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — litres et euros économisés, page web"], ["pro", "Pro — + alerte robinet ouvert / fuite, bilan du mois"]] },
+      { id: "prix", label: "Prix de l'eau du réseau", unit: "€/m³", type: "num", def: 4.3, min: 2, max: 7, step: 0.1 },
+      { id: "dD", label: "Câble boîtier → débitmètre", unit: "m", type: "num", def: 2, min: 0.5, max: 15, step: 0.5 }],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesure", "débit, litres du jour, du mois, de l'année, depuis l'installation", "idem"], ["Économies", "en euros au prix du réseau", "idem"], ["Alertes", "—", "eau qui coule plus de 2 h (robinet, fuite), bilan du mois"]],
+    evolution: "Même matériel : Pro ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["5V ← USB", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "db", k: "debitYF", side: "L", titre: "Débitmètre (sortie de la cuve)", pins: [["rouge", "+5V"], ["noir", "GND"], ["jaune → pont 10 k / 20 k", null]] }); fils.push({ a: "db.jaune → pont 10 k / 20 k", b: "mcu.GPIO 27", t: "DATA" });
+      extra.push(["Raccords laiton ¾\" + téflon", 1, 6, "raccords laiton", "magasins de bricolage"], ["Boîtier étanche + résistances 10 kΩ et 20 kΩ", 1, 7, "boîtier IP65", "RS, Conrad"]);
+      runs.push({ a: "Débitmètre (après la pompe de la cuve)", L: p.dD, ref: "câble 3 × 0,25 mm²", note: "Sens de la flèche respecté, 10 cm de tuyau droit avant le débitmètre." });
+      let code = repl(codeDe("e_compteur_pluie"), [["const float IMP_PAR_L = 450.0;", "const float IMP_PAR_L = 660.0;"], ["const float PRIX_M3 = 4.30;", "const float PRIX_M3 = " + Number(p.prix).toFixed(2) + ";"]]);
+      if (pro) code = repl(code, [["Preferences prefs;", "Preferences prefs;\n" + ntfyFn("eau-pluie-maison-g3w9", 2) + "\nunsigned long tCoule = 0;"],
+        ["    debit = l * 60000.0 / dt;", "    debit = l * 60000.0 / dt;\n    if (debit > 0.2) { if (!tCoule) tCoule = millis(); if (millis() - tCoule > 7200000UL) ntfy(0, \"Eau de pluie : ca coule depuis 2 h\", String(debit, 1) + \" L/min : robinet ouvert ou fuite.\"); } else tCoule = 0;"],
+        ["      if (jM >= 0 && tm.tm_mon != jM) mois = 0;", "      if (jM >= 0 && tm.tm_mon != jM) { ntfy(1, \"Eau de pluie : bilan du mois\", vol(mois) + \" utilises, \" + String(mois / 1000.0 * PRIX_M3, 2) + \" EUR economises.\"); mois = 0; }"]]);
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 100, autonome: USB5, bilanAlim: bilanUSB(0.8), blocs, fils, runs, extra, w12: 0, code, biblio: [], horsTotal: "hors plomberie",
+        conception: ["Débitmètre à effet Hall sur la sortie de la cuve : chaque litre donne environ 660 impulsions, comptées par l'ESP32 ; signal 5 V ramené à 3,3 V par un pont 10 kΩ / 20 kΩ.", "Totaux gardés en mémoire (au plus une écriture par minute) ; économies au prix de l'eau du réseau, assainissement compris (" + fr(p.prix, 2) + " €/m³)."].concat(pro ? ["Alerte si l'eau coule sans arrêt plus de 2 h (robinet oublié, tuyau percé) ; bilan à chaque fin de mois."] : []),
+        montage: ["Débitmètre après la pompe, avec raccords et téflon.", "Étalonner avec un seau de 10 L et ajuster IMP_PAR_L.", "Téléverser."],
+        essais: [["Remplir un seau de 10 L", "10 ± 0,3 L comptés"]],
+        chaine: () => [[{ t: "Bloc USB 5 V", c: "#f08c00" }, { t: "ESP32", c: "#1c7ed6" }, { t: "Débitmètre", c: "#0c8599" }]],
+        alertes: [] };
+    },
+  };
+
+  // Arrosage selon la météo
+  KITS.e_arrosage_meteo = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — durée calculée chaque matin (chaleur, pluie 48 h), page web"], ["pro", "Pro — + message chaque matin avec le calcul, alerte cuve vide"]] },
+      { id: "sortie", label: "Ce qui est commandé", type: "sel", def: "vanne", options: [["vanne", "Électrovanne 12 V (réseau ou cuve sous pression)"], ["pompe", "Pompe 230 V (via contacteur)"]] },
+      { id: "wP", label: "Puissance de la pompe", unit: "W", type: "num", def: 600, min: 200, max: 1500, step: 50, si: (p) => p.sortie === "pompe" },
+      { id: "mmMin", label: "Apport du goutte-à-goutte", unit: "mm/min", type: "num", def: 0.15, min: 0.02, max: 1, step: 0.01 },
+      { id: "dV", label: "Câble coffret → vanne / pompe", unit: "m", type: "num", def: 10, min: 1, max: 50 }],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Calcul", "besoin selon la chaleur de la veille − pluie des 48 h (pluviomètre) = minutes d'arrosage", "idem"], ["Sécurité", "flotteur de cuve : pas d'arrosage à vide", "idem"], ["Suivi", "page web, bouton « arroser maintenant »", "+ message chaque matin, alerte cuve vide"]],
+    evolution: "Même coffret : Pro ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", pompe = p.sortie === "pompe", blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "ds", k: "ds18", side: "L", titre: "DS18B20 à l'ombre (air)", pins: [["rouge", "3V3"], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers 3V3)", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers 3V3)", b: "mcu.GPIO 4", t: "DATA" });
+      blocs.push({ id: "fl", k: "flotteur", side: "L", titre: "Flotteur bas de la cuve", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "fl.contact 1", b: "mcu.GPIO 33", t: "ON", lab: "fermé = eau" });
+      blocs.push({ id: "out", k: "relais1", side: "R", titre: pompe ? "Relais → bobine du contacteur" : "Relais → électrovanne 12 V", pins: [["IN", null], ["VCC", "+5V"], ["GND", "GND"], [pompe ? "COM ← L (disj. 2 A)" : "COM ← +12 V (fusible)", pompe ? "L" : "+12V"], [pompe ? "NO → A1 du contacteur" : "NO → électrovanne (diode 1N4007)", null]] }); fils.push({ a: "out.IN", b: "mcu.GPIO 26", t: "ON" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      if (pompe) { blocs.push({ id: "kc", k: "contacteur" }); runs.push({ a: "Pompe 230 V (via contacteur)", court: "pompe", t: "ac", L: p.dV, I: p.wP / 230, prot: "disjoncteur 10 A du coffret" }); }
+      else { blocs.push({ id: "ev", k: "vanne12" }); runs.push({ a: "Électrovanne 12 V", court: "vanne", t: "dc", L: p.dV, I: 0.6, U: 12, ext: true }); }
+      runs.push({ a: "Sonde d'air (à l'ombre) + flotteur", court: "capteurs", t: "sig", L: Math.min(p.dV, 15) });
+      const railAvant = pompe ? [{ nom: "Disjoncteur 1P+N 10 A courbe C (pompe)", din: 1, c: "#ffe3e3" }] : [];
+      if (pompe) extra.push(["Disjoncteur 1P+N 10 A courbe C (pompe)", 1, 12, "Hager MFN710", "Würth, Legallais, Rexel"]);
+      let code = repl(codeDe("e_arrosage_meteo"), [["const float MM_PAR_MIN = 0.15;", "const float MM_PAR_MIN = " + Number(p.mmMin).toFixed(2) + ";"]]);
+      if (pro) code = repl(code, [["WebServer server(80);", "WebServer server(80);\n" + ntfyFn("arrosage-meteo-y7c4", 2)],
+        ["  Serial.println(bilan);", "  Serial.println(bilan);\n  ntfy(0, \"Arrosage du jour\", bilan);"],
+        ["{ bilan = \"cuve vide : pas d'arrosage\"; return; }", "{ bilan = \"cuve vide : pas d'arrosage\"; ntfy(1, \"Arrosage : cuve vide\", \"Pas d'arrosage ce matin.\"); return; }"]]);
+      return { blocs, fils, runs, extra, railAvant, w12: pompe ? 0 : 8, code, biblio: ["OneWire", "DallasTemperature (Miles Burton)"], horsTotal: "hors réseau de goutte-à-goutte",
+        conception: ["Chaque matin à 6 h 30 : besoin des plantes selon la température maxi de la veille (2,5 mm à 20 °C, + 0,25 mm par degré), moins la pluie des 48 dernières heures lue sur le « Pluviomètre électronique » ; le sol garde une réserve de 15 mm au plus.", "Durée = mm à apporter ÷ " + fr(p.mmMin, 2) + " mm/min (apport du goutte-à-goutte, voir le calculateur), 90 min au plus.", "Flotteur bas de la cuve : pas d'arrosage à vide, arrêt si la cuve se vide pendant l'arrosage.", pompe ? "Pompe 230 V par un contacteur, le relais ne commande que sa bobine." : "Électrovanne 12 V normalement fermée : sans courant, l'eau est coupée."].concat(pro ? ["Message chaque matin avec le calcul ; alerte « cuve vide »."] : []),
+        montage: ["Sonde d'air à l'ombre, à 1,5 m du sol ; flotteur au fond de la cuve.", "Mettre l'adresse du pluviomètre dans PLUVIO.", "Régler le convertisseur à 5,1 V, téléverser, essayer avec « arroser maintenant »."],
+        essais: [["Bouton « arroser maintenant »", (pompe ? "la pompe" : "la vanne") + " s'ouvre le temps calculé"], ["Lever le flotteur pendant l'arrosage", "arrêt"]],
+        chaine: (r) => chaineSecteur(r, [[{ t: pompe ? "Contacteur\n← relais" : "Relais\n→ électrovanne 12 V", c: "#c2255c" }, { t: pompe ? "Pompe " + p.wP + " W" : "Goutte-à-goutte", c: "#1c7ed6" }]]),
+        alertes: [] };
+    },
+  };
+
+  // Abri de jardin solaire
+  KITS.e_abri_solaire = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano : lumières automatiques, protection de la batterie"]] },
+      { id: "bat", label: "Batterie", type: "sel", def: "lfp", options: [["lfp", "LiFePO4 12 V (coupure 12,0 V)"], ["pb", "Plomb AGM 12 V (coupure 11,8 V)"]] },
+      { id: "wInt", label: "Ruban intérieur", unit: "W", type: "num", def: 12, min: 3, max: 40 },
+      { id: "wExt", label: "Applique extérieure", unit: "W", type: "num", def: 6, min: 2, max: 20 },
+      { id: "dL", label: "Câble coffret → lumières", unit: "m", type: "num", def: 4, min: 1, max: 15 }],
+    niveaux: [["base", "Base"]],
+    compare: [["Fonction", "lumière intérieure au mouvement ou au bouton, applique extérieure 4 h à la tombée de la nuit puis au mouvement, mode économie et coupure si la batterie faiblit"]],
+    evolution: "",
+    build(p) {
+      const lfp = p.bat === "lfp", blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "nano", side: "M", titre: "Arduino Nano", pins: [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "pir", k: "pir", side: "L", titre: "Détecteur PIR intérieur", pins: [["VCC", "+5V"], ["GND", "GND"], ["OUT", null]] }); fils.push({ a: "pir.OUT", b: "mcu.D2", t: "ON" });
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton lumière", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu.D3", t: "ON" });
+      blocs.push({ id: "vb", titre: "Pont 100 kΩ / 6,8 kΩ + 100 nF (batterie)", side: "L", pins: [["haut ← + batterie", null], ["bas", "GND"]] }); fils.push({ a: "vb.haut ← + batterie", b: "mcu.A0", t: "AN" });
+      blocs.push({ id: "ldr", k: "ldr", side: "L", titre: "Photorésistance dehors (10 kΩ vers GND)", pins: [["patte 1", "+5V"], ["patte 2", null]] }); fils.push({ a: "ldr.patte 2", b: "mcu.A1", t: "AN" });
+      blocs.push({ id: "li", k: "mosfet", side: "R", titre: "MOSFET → ruban intérieur", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → ruban", null]] }, { id: "le", k: "mosfet", side: "R", titre: "MOSFET → applique extérieure", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+", "+12V"], ["OUT → applique", null]] });
+      fils.push({ a: "li.SIG", b: "mcu.D9", t: "PWM" }, { a: "le.SIG", b: "mcu.D10", t: "PWM" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      extra.push(["Panneau 100 Wc + régulateur MPPT 10–15 A", 1, 105, "régulateur Victron SmartSolar 75/15 ou équivalent", "magasins solaire"], [lfp ? "Batterie LiFePO4 12 V 50 Ah avec BMS" : "Batterie AGM 12 V 60 Ah", 1, lfp ? 160 : 120, lfp ? "LiFePO4 12,8 V 50 Ah" : "AGM 12 V 60 Ah", "magasins solaire, centres auto"], ["Ruban LED 12 V " + p.wInt + " W + applique LED 12 V " + p.wExt + " W", 1, 30, "ruban 4 000 K ; applique IP65", "Conrad, magasins de bricolage"], ["Prise double USB 12 V encastrable (sur la sortie « load » du régulateur, fusible 5 A)", 1, 8, "prise USB 12 V", "centres auto"], ["Fusible 10 A batterie + porte-fusible, câble 2,5 mm²", 1, 12, "porte-fusible MIDI / ATO", "centres auto"]);
+      runs.push({ a: "Ruban intérieur + applique extérieure", court: "lumières", t: "dc", L: p.dL, I: (p.wInt + p.wExt) / 12, U: 12, ext: true }, { a: "Détecteur, bouton, photorésistance", court: "capteurs", t: "sig", L: p.dL });
+      let code = codeDe("e_abri_solaire");
+      if (lfp) code = repl(code, [["const float V_COUPE = 11.8;", "const float V_COUPE = 12.0;"], ["const float V_REPRISE = 12.6;", "const float V_REPRISE = 13.0;"], ["const float V_ECO = 12.3;", "const float V_ECO = 12.8;"]]);
+      return { blocs, fils, runs, extra, batterie: 12, w12: p.wInt + p.wExt, code, biblio: [], horsTotal: "",
+        conception: ["Lumière intérieure au mouvement la nuit (2 min) ou au bouton (15 min, appui long pour éteindre) ; applique extérieure 4 h après la tombée de la nuit, puis seulement au mouvement.", "Tension de la batterie mesurée par pont diviseur et référence interne 1,1 V : lumières à mi-puissance sous " + (lfp ? "12,8" : "12,3") + " V, tout coupé sous " + (lfp ? "12,0" : "11,8") + " V, reprise au-dessus de " + (lfp ? "13,0" : "12,6") + " V (la batterie ne se décharge jamais trop).", "Prises USB sur la sortie « load » du régulateur, qui a sa propre coupure basse tension.", "Fusible 10 A au plus près du + batterie."],
+        montage: ["Panneau orienté sud ; régulateur et batterie au sec, ventilés.", "Coffret près de la batterie, porte-fusible 2 A pour l'électronique.", "Régler le convertisseur à 5,1 V, téléverser, ajuster CAL (tension au multimètre) et SEUIL_NUIT."],
+        essais: [["Tension affichée / multimètre", "écart < 0,05 V après CAL"], ["Couvrir la photorésistance", "applique allumée"], ["Alimentation de labo à " + (lfp ? "11,9" : "11,7") + " V à la place de la batterie", "tout s'éteint"]],
+        chaine: () => [[{ t: "Panneau 100 Wc", c: "#e9b400" }, { t: "Régulateur MPPT", c: "#495057" }, { t: "Batterie 12 V\n" + (lfp ? "LiFePO4" : "AGM"), c: "#d62828" }, { t: "Fusible 2 A\nConvertisseur 5 V", c: "#f08c00" }, { t: "Nano\n→ MOSFET lumières", c: "#c2255c" }]],
+        alertes: [] };
+    },
+  };
+  // =====================================================================================================
+  // Ruche par radio LoRa : émetteur au rucher (programme 1) + récepteur à la maison (programme 2)
+  LIB.ttgo = { w: 52, h: 26, nom: "Carte LilyGO TTGO LoRa32 / T3 868 MHz (ESP32 + radio SX1276) avec antenne", ref: "LilyGO T3 LoRa32 868 MHz V1.6", ou: "Gotronic, AZ-Delivery, Amazon", prix: 22, din: 0, ma5: 0 };
+  KITS.e_ruche_lora = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — antennes fournies (1 à 2 km en terrain dégagé)"], ["pro", "Pro — antenne extérieure 868 MHz au récepteur (jusqu'à 5 km), réglage portée maxi"]] },
+      { id: "nR", label: "Nombre de ruches équipées", type: "num", def: 2, min: 1, max: 8 },
+      { id: "per", label: "Mesure toutes les", unit: "min", type: "num", def: 30, min: 10, max: 120, step: 5 },
+      { id: "res", label: "Seuil « réserves basses »", unit: "kg", type: "num", def: 12, min: 5, max: 40 }],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Portée", "1 à 2 km avec les antennes fournies", "jusqu'à 5 km : antenne extérieure en hauteur au récepteur, facteur d'étalement 12"], ["Rucher", "une carte LoRa par ruche, sur batterie et panneau, sommeil profond", "idem"], ["Maison", "un récepteur sur USB qui envoie les alertes au téléphone (essaimage, réserves, batterie, ruche muette, bilan)", "idem"]],
+    evolution: "Mêmes cartes : Pro ajoute l'antenne extérieure et change le réglage radio des deux programmes.",
+    build(p) {
+      const pro = p.niveau === "pro", n = Math.round(p.nR), blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "ttgo", side: "M", titre: "Carte LoRa du rucher (émetteur)", pins: [["3V3 ← batterie (connecteur JST)", "3V3"], ["GND", "GND"]] });
+      blocs.push({ id: "hx", k: "hx711", side: "L", titre: "HX711 (balance)", pins: [["E+ E− A+ A− ← demi-ponts", null], ["VCC", "3V3"], ["GND", "GND"], ["DT", null], ["SCK", null]] }); fils.push({ a: "hx.DT", b: "mcu.GPIO 13", t: "DATA" }, { a: "hx.SCK", b: "mcu.GPIO 12", t: "DATA" });
+      blocs.push({ id: "ds", k: "ds18", side: "L", titre: "DS18B20 au-dessus du couvain", pins: [["rouge", "3V3"], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers 3V3)", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers 3V3)", b: "mcu.GPIO 4", t: "DATA" });
+      blocs.push({ id: "cel", k: "demipont" });
+      extra.push(["Récepteur à la maison : carte LilyGO T3 868 MHz + bloc USB 5 V", 1, 30, "LilyGO T3 LoRa32 868 MHz", "Gotronic, AZ-Delivery"], ["Plateaux de balance en CTP marine + boîtier IP65 (par ruche)", 1, 29, "CTP marine 18 mm, boîtier ABS", "magasins de bricolage, RS"]);
+      if (n > 1) extra.push(["Ruches supplémentaires : carte LoRa + balance + sonde + batterie et panneau (par ruche)", n - 1, 75, "même matériel que la première", "voir ci-dessus"]);
+      if (pro) extra.push(["Antenne 868 MHz extérieure 5 dBi + câble coaxial basse perte 5 m + adaptateur SMA", 1, 35, "antenne fouet 868 MHz", "Gotronic, Amazon"]);
+      runs.push({ a: "Demi-ponts → HX711", L: 1, ref: "fils des demi-ponts", note: "4 demi-ponts aux coins du double plateau." }, { a: "Sonde dans la ruche", L: 1.5, ref: "câble de la sonde dans un tube grillagé", note: "Passée par un trou de 6 mm du couvre-cadres." }, { a: "Antenne", L: 0.1, ref: "antenne vissée sur la carte AVANT toute mise sous tension", note: "Sans antenne, l'émetteur radio peut griller." });
+      const sf = pro ? 12 : 10;
+      let code = repl(codeDe("e_ruche_lora"), [["const int MINUTES = 30;", "const int MINUTES = " + Math.round(p.per) + ";"], ["LoRa.setSpreadingFactor(10);", "LoRa.setSpreadingFactor(" + sf + ");"]]);
+      let code2 = ((G.ELEC || []).find((x) => x.id === "e_ruche_lora") || {}).code2 || "";
+      code2 = repl(code2, [["const float ESSAIM_KG = 1.0, RESERVE_MIN = 12.0, BATT_MIN = 3.4;", "const float ESSAIM_KG = 1.0, RESERVE_MIN = " + Number(p.res).toFixed(1) + ", BATT_MIN = 3.4;"], ["LoRa.setSpreadingFactor(10);", "LoRa.setSpreadingFactor(" + sf + ");"]]);
+      return { boitier: "meuble", lieu: "dans le boîtier sous la ruche", plaqueL: 110, autonome: ["Batterie 18650 3 000 mAh + panneau 2 W + chargeur CN3065 (par ruche)", 22, "18650 protégée ; DFRobot DFR0559 ou CN3065", "Gotronic, AZ-Delivery"], bilanAlim: ["Rucher : la carte dort entre deux mesures et n'émet qu'une trame de quelques dizaines d'octets (" + (pro ? "≈ 1,5 s d'émission en SF12" : "≈ 0,4 s en SF10") + ") ; la batterie 18650 tient plusieurs semaines sans soleil.", "Maison : le récepteur reste allumé sur un bloc USB 5 V (≈ 0,5 W)."], blocs, fils, runs, extra, w12: 0, code, biblio: ["LoRa (Sandeep Mistry)", "HX711 (Bogdan Necula)", "OneWire", "DallasTemperature (Miles Burton)"], code2, titre2: "Programme 2 : récepteur à la maison", biblio2: ["LoRa (Sandeep Mistry)"], horsTotal: "pour " + n + " ruche(s)",
+        conception: ["Le rucher est trop loin du Wi-Fi : chaque ruche a une carte LoRa (radio 868 MHz, libre d'usage) qui pèse, mesure la température et la batterie, envoie une trame puis se rendort " + Math.round(p.per) + " min.", "À la maison, un récepteur sur USB reçoit les trames de toutes les ruches (numéro RUCHE différent dans chaque émetteur) et envoie les alertes sur le téléphone : essaimage, réserves basses (" + p.res + " kg), batterie faible, ruche muette depuis 2 h, bilan quotidien.", pro ? "Portée maxi : facteur d'étalement 12 dans les deux programmes (plus lent, plus loin) et antenne extérieure en hauteur au récepteur : jusqu'à 5 km en vue dégagée." : "Facteur d'étalement 10 : 1 à 2 km en terrain dégagé, moins à travers les bois et les murs.", "Respecter le temps d'émission autorisé (1 % du temps) : une trame toutes les " + Math.round(p.per) + " min en est très loin."],
+        montage: ["Visser les antennes avant toute mise sous tension.", "Programme 1 dans chaque carte du rucher en changeant RUCHE (1, 2, 3…) ; programme 2 dans la carte de la maison avec le Wi-Fi et le sujet ntfy.", "Étalonner chaque balance (ZERO à vide, poids connu pour ECHELLE).", "Premier essai : les deux cartes côte à côte, puis éloigner l'émetteur en regardant le signal (dBm) au moniteur série du récepteur."].concat(pro ? ["Antenne extérieure du récepteur le plus haut possible (pignon, mât), câble coaxial court."] : []),
+        essais: [["Émetteur à 10 m du récepteur", "trame reçue, signal autour de −40 à −70 dBm"], ["Émetteur au rucher", "signal au-dessus de −120 dBm (SF10) / −130 dBm (SF12)"], ["Retirer plus de 1 kg", "alerte « essaimage possible »"]],
+        chaine: () => [[{ t: "Panneau 2 W", c: "#e9b400" }, { t: "Batterie 18650", c: "#d62828" }, { t: "Carte LoRa\n+ balance", c: "#1c7ed6" }, { t: "Radio 868 MHz\n" + (pro ? "jusqu'à 5 km" : "1–2 km"), c: "#7b2cbf" }, { t: "Récepteur USB\n→ Wi-Fi → téléphone", c: "#1c7ed6" }]],
+        alertes: [] };
+    },
+  };
+  // =====================================================================================================
+  // Tableau de bord de la maison
+  KITS.e_tableau_bord = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — tous les montages sur une page (http://maison.local)"], ["pro", "Pro — + alerte quand un montage ne répond plus depuis 10 min"]] }],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Affichage", "une page pour le téléphone : batterie, Linky, cuve, pluie, production solaire… (lecture de leur page /json toutes les 15 s)", "idem"], ["Surveillance", "« pas de réponse » affiché", "+ message sur le téléphone si un montage se tait 10 min (panne, Wi-Fi, disjoncteur)"]],
+    evolution: "Même carte : Pro ne change que le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", blocs = [{ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["5V ← USB", "+5V"], ["GND", "GND"]] }];
+      let code = codeDe("e_tableau_bord");
+      if (pro) code = repl(code, [["WebServer server(80);", "WebServer server(80);\n" + ntfyFn("tableau-maison-f8d2", 8)],
+        ["    http.end();\n  }\n}", "    http.end();\n    if (vu[n] && millis() - vu[n] > 600000UL) ntfy(n, String(SOURCES[n].nom) + \" ne repond plus\", \"Depuis plus de 10 min : alimentation, Wi-Fi ou disjoncteur.\");\n  }\n}"]]);
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 90, autonome: USB5, bilanAlim: bilanUSB(0.8), blocs, fils: [], runs: [], extra: [["Petit boîtier ventilé", 1, 4, "boîtier ABS", "Conrad"]], w12: 0, code, biblio: [], horsTotal: "",
+        conception: ["Aucun câblage : l'ESP32 interroge la page /json de chaque montage de la maison toutes les 15 s et réunit tout sur une seule page, à l'adresse http://maison.local.", "Les adresses des montages se mettent dans la liste SOURCES (elles s'affichent au démarrage de chaque montage, dans le moniteur série) ; réserver ces adresses dans la box pour qu'elles ne changent pas.", "Montages compatibles : batterie solaire, Linky, production solaire, pluviomètre, cuve, eau de pluie, météo, compteur d'énergie."].concat(pro ? ["Alerte si un montage se tait plus de 10 min : on sait tout de suite qu'un disjoncteur a sauté ou qu'une carte est plantée."] : []),
+        montage: ["Relever l'adresse de chaque montage, la mettre dans SOURCES.", "Téléverser, ouvrir http://maison.local sur le téléphone (ou l'adresse affichée), l'ajouter à l'écran d'accueil."],
+        essais: [["Débrancher un montage", "« pas de réponse » sur la page" + (pro ? ", message au bout de 10 min" : "")]],
+        chaine: () => [[{ t: "Bloc USB 5 V", c: "#f08c00" }, { t: "ESP32\n(Wi-Fi)", c: "#1c7ed6" }, { t: "Pages /json\ndes montages", c: "#0c8599" }]],
+        alertes: [] };
+    },
+  };
+
+  // Rubans pilotables au téléphone (WLED) : pas de programme à écrire, mais l'alimentation se calcule
+  KITS.e_wled = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — ESP32 + WLED, adaptateur de niveau, une alimentation"]] },
+      { id: "type", label: "Ruban", type: "sel", def: "5", options: [["5", "WS2812B 5 V (60 LED/m)"], ["12", "WS2815 12 V (60 LED/m, moins de chute de tension)"]] },
+      { id: "m", label: "Longueur de ruban", unit: "m", type: "num", def: 5, min: 0.5, max: 20, step: 0.5 },
+      { id: "lum", label: "Luminosité maxi réglée dans WLED", unit: "%", type: "num", def: 50, min: 10, max: 100, step: 5 }],
+    niveaux: [["base", "Base"]],
+    compare: [["Fonction", "ruban commandé au téléphone (couleurs, effets, minuteries, scènes) par le logiciel libre WLED, sans écrire de programme"]],
+    evolution: "",
+    build(p) {
+      const v12 = p.type === "12", n = Math.round(p.m * 60), Ipl = (v12 ? 0.015 : 0.05) * n, I = Ipl * p.lum / 100 + 0.3, Ia = Math.ceil(I * 1.25), seg = v12 ? 5 : 2, ninj = Math.max(1, Math.ceil(p.m / seg));
+      const mw = (A) => (v12 ? [[2.1, 25], [3, 35], [4.2, 50], [6.25, 75], [8.5, 100], [12.5, 150]] : [[5, 25], [7, 35], [10, 50], [14, 75], [18, 100], [26, 150]]).find((x) => x[0] >= A) || [99, 200];
+      const ps = mw(Ia), alimNom = "Mean Well LRS-" + ps[1] + "-" + (v12 ? 12 : 5) + " (" + (v12 ? 12 : 5) + " V " + ps[0] + " A) dans un boîtier fermé";
+      const blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit (WLED)", pins: [["5V ← " + (v12 ? "convertisseur 12 → 5 V" : "alimentation"), "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "rb", k: "ws2812", side: "R", titre: "Ruban " + (v12 ? "WS2815 12 V" : "WS2812B 5 V") + " (" + n + " LED)", pins: [["DIN (74AHCT125 + 330 Ω)", null], [(v12 ? "12V" : "5V") + " ← alimentation (1 000 µF)", v12 ? "+12V" : "+5V"], ["GND", "GND"]] }); fils.push({ a: "rb.DIN (74AHCT125 + 330 Ω)", b: "mcu.GPIO 16", t: "DATA" });
+      if (v12) blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V (carte)" });
+      extra.push(["Ruban " + (v12 ? "WS2815 12 V" : "WS2812B 5 V") + " 60 LED/m, " + p.m + " m + profilés alu", 1, Math.round(p.m * (v12 ? 14 : 10)), v12 ? "WS2815 IP30" : "WS2812B IP30", "AZ-Delivery, Amazon"], ["Adaptateur de niveau 74AHCT125 + résistance 330 Ω + condensateur 1 000 µF", 1, 3, "74AHCT125N", "RS, Gotronic"], ["Réinjections : " + ninj + " × (câble 2 × 1,5 mm² + fusible " + (v12 ? 3 : 5) + " A)", ninj, 4, "porte-fusible en ligne", "Conrad, centres auto"]);
+      runs.push({ a: "Ruban", L: p.m, ref: "ruban en continu", note: "Alimentation réinjectée tous les " + seg + " m (" + ninj + " point" + (ninj > 1 ? "s" : "") + "), chaque point protégé par un fusible." }, { a: "Réinjections d'alimentation", L: p.m, ref: "câble 2 × 1,5 mm² parallèle au ruban", note: "GND commun partout (ruban, alimentation, ESP32)." });
+      return { boitier: "meuble", lieu: "dans le boîtier d'alimentation", plaqueL: 120, autonome: [alimNom, ps[1] > 75 ? 35 : 22, "Mean Well série LRS", "RS, Farnell, Conrad"], bilanAlim: [n + " LED : " + fr(Ipl, 1) + " A en blanc à pleine puissance ; avec la limite de " + p.lum + " % réglée dans WLED (Réglages LED › limite de courant : " + Math.round(I * 1000) + " mA) ≈ " + fr(I, 1) + " A → alimentation " + ps[0] + " A.", "Ne jamais régler dans WLED une limite de courant supérieure à l'alimentation."], blocs, fils, runs, extra, w12: 0, code: "", biblio: [], horsTotal: "",
+        conception: ["Aucun programme à écrire : WLED (logiciel libre) s'installe sur l'ESP32 depuis le navigateur (install.wled.me, Chrome, câble USB) et se règle au téléphone : couleurs, effets, minuteries, scènes, commande par Alexa / Home Assistant.", v12 ? "Ruban 12 V WS2815 : 3 fois moins de courant qu'en 5 V pour la même lumière, donc moins de chute de tension (réinjection tous les 5 m) ; un convertisseur 5 V alimente l'ESP32." : "Ruban 5 V WS2812B : beaucoup de courant, la tension chute vite le long du ruban (réinjection tous les 2 m sinon le bout jaunit).", "Signal de l'ESP32 (3,3 V) remis en 5 V par un 74AHCT125 : sans lui le ruban scintille ou reste éteint.", "Limite de courant réglée dans WLED (" + Math.round(I * 1000) + " mA) : l'alimentation n'est jamais surchargée, même en blanc plein."],
+        montage: ["Installer WLED : ouvrir install.wled.me dans Chrome, brancher l'ESP32 en USB, « Install ».", "Se connecter au Wi-Fi « WLED-AP » (mot de passe wled1234), entrer celui de la maison.", "Réglages LED : " + n + " LED, broche 16, type " + (v12 ? "WS2815" : "WS2812B") + ", limite de courant " + Math.round(I * 1000) + " mA.", "Câbler l'alimentation, les réinjections avec fusibles, le 74AHCT125, puis brancher."],
+        essais: [["Blanc à la luminosité maxi, multimètre en série", "courant ≤ " + fr(I, 1) + " A"], ["Regarder la dernière LED en blanc", "pas de teinte jaune (sinon ajouter une réinjection)"]],
+        chaine: () => [[{ t: "Secteur 230 V", c: "#8b5a2b" }, { t: "Mean Well LRS\n" + (v12 ? 12 : 5) + " V " + ps[0] + " A", c: v12 ? "#d62828" : "#f08c00" }, { t: ninj + " réinjection(s)\navec fusibles", c: "#d62828" }, { t: "Ruban " + n + " LED", c: "#c2255c" }], [{ t: "Alimentation", c: v12 ? "#d62828" : "#f08c00" }, { t: (v12 ? "Convertisseur 5 V\n" : "") + "ESP32 (WLED)", c: "#1c7ed6" }, { t: "74AHCT125\n→ signal 5 V", c: "#e9b400" }]],
+        alertes: ["L'alimentation Mean Well LRS est en 230 V à bornes à vis : dans un boîtier fermé, câble secteur avec serre-câble, terre raccordée."] };
+    },
+  };
+  // =====================================================================================================
+  // Aspiration automatique de l'atelier : l'aspirateur démarre quand un outil démarre (pince ampèremétrique)
+  const CODE_ASPI_BASE = String.raw`// Aspiration automatique de l'atelier — NIVEAU BASE (Arduino Nano) — Atelier Créateur (Oodadou)
+// Une pince ampèremétrique SCT-013 entoure la phase de la prise « outil » : dès que l'outil tire du courant,
+// l'aspirateur démarre (léger décalage : les deux moteurs ne démarrent pas ensemble), puis tourne encore
+// quelques secondes après l'arrêt de l'outil pour vider le tuyau. Bouton : marche forcée 30 min (balayage).
+const int PIN_PINCE = A0, PIN_RELAIS = 7, PIN_BOUTON = 2, PIN_LED = 13;
+const bool RELAIS_ACTIF_BAS = true;       // module relais à optocoupleur : actif à l'état bas
+const float A_PAR_VOLT = 30.0;            // SCT-013-030 : 30 A donnent 1 V
+float SEUIL_A = 0.8;                      // au-dessus : l'outil tourne (un outil à vide tire déjà 1 à 3 A)
+const unsigned long RETARD_DEMARRAGE_MS = 700;   // l'aspirateur démarre 0,7 s après l'outil
+unsigned long TEMPO_ARRET_MS = 6000;      // il tourne encore 6 s après l'arrêt de l'outil
+const unsigned long FORCE_MS = 1800000UL; // marche forcée : 30 min
+
+bool aspi = false, force = false; unsigned long tOutil = 0, tDetecte = 0, tForce = 0;
+void relais(bool on) { digitalWrite(PIN_RELAIS, (on ^ RELAIS_ACTIF_BAS) ? HIGH : LOW); }
+// courant efficace sur 200 ms (10 périodes du secteur) : moyenne retirée, racine de la moyenne des carrés
+float mesureA() {
+  long n = 0; double s = 0, s2 = 0; unsigned long t0 = millis();
+  while (millis() - t0 < 200) { int v = analogRead(PIN_PINCE); s += v; s2 += (double)v * v; n++; }
+  if (n < 10) return 0; double moy = s / n, var = s2 / n - moy * moy; if (var < 0) var = 0;
+  return sqrt(var) * 5.0 / 1023.0 * A_PAR_VOLT;
+}
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_RELAIS, OUTPUT); relais(false); pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_LED, OUTPUT);
+  Serial.println("Aspiration automatique prete");
+}
+void loop() {
+  float a = mesureA(); unsigned long t = millis();
+  bool outil = a > (tDetecte ? SEUIL_A * 0.6 : SEUIL_A);      // hystérésis : pas de battement au ralenti
+  if (outil) { if (!tDetecte) tDetecte = t; tOutil = t; if (!aspi && t - tDetecte >= RETARD_DEMARRAGE_MS) { aspi = true; relais(true); } }
+  else { tDetecte = 0; if (aspi && !force && t - tOutil > TEMPO_ARRET_MS) { aspi = false; relais(false); } }
+  static bool bAvant = HIGH; bool b = digitalRead(PIN_BOUTON);
+  if (bAvant == HIGH && b == LOW) { delay(30); force = !force; if (force) { tForce = t; aspi = true; relais(true); } else if (!outil) { aspi = false; relais(false); } }
+  bAvant = b;
+  if (force && t - tForce > FORCE_MS) { force = false; if (!outil) { aspi = false; relais(false); } }
+  digitalWrite(PIN_LED, force ? ((t / 300) % 2) : aspi);
+  static unsigned long tLog = 0; if (t - tLog > 1000) { tLog = t; Serial.print("Outil : "); Serial.print(a, 2); Serial.print(" A  aspirateur : "); Serial.println(aspi ? "MARCHE" : "arret"); }
+}
+`;
+  const CODE_ASPI_ESP = String.raw`// Aspiration automatique de l'atelier — NIVEAU CONFORT / PRO (ESP32) — Atelier Créateur (Oodadou)
+// Une pince SCT-013 par prise d'outil (jusqu'à 4). L'aspirateur démarre quand un outil tourne,
+// s'arrête quelques secondes après. Page web http://aspiration.local : état, courant de chaque outil,
+// réglages (seuil, temporisation), compteur d'heures d'aspiration et rappel « vider / nettoyer le filtre ».
+// Pro : une vanne motorisée (servomoteur) par outil : seule la vanne de l'outil qui tourne s'ouvre.
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+
+const char* WIFI_SSID = "NOM_DE_TON_WIFI";
+const char* WIFI_PASS = "MOT_DE_PASSE_WIFI";
+const char* HOSTNAME = "aspiration";
+#define VANNES 0                           // 1 = vannes motorisées (niveau Pro)
+const int NB_OUTILS = 2;
+const char* NOMS[4] = {"Scie sur table", "Raboteuse", "Ponceuse", "Toupie"};
+const int PIN_PINCE[4] = {34, 35, 32, 33}; // entrées analogiques (ADC1 : marchent avec le Wi-Fi)
+const int PIN_VANNE[4] = {13, 14, 27, 26}; // servomoteurs des vannes (Pro)
+const int PIN_RELAIS = 25, PIN_BOUTON = 4, PIN_LED = 2;
+const bool RELAIS_ACTIF_BAS = true;
+const float A_PAR_VOLT = 30.0;             // SCT-013-030
+float SEUIL_A = 0.8;
+unsigned long TEMPO_ARRET_MS = 6000;
+const unsigned long RETARD_DEMARRAGE_MS = 900;   // laisse aussi le temps à la vanne de s'ouvrir
+const unsigned long FORCE_MS = 1800000UL;
+float HEURES_FILTRE = 10;                  // rappel : vider le bac et nettoyer le filtre toutes les 10 h d'aspiration
+const int VANNE_OUVERTE_US = 2000, VANNE_FERMEE_US = 1000;   // à ajuster selon la vanne (1000 à 2000 µs)
+#if VANNES
+const char* NTFY_SUJET = "aspiration-atelier-r7k2";
+#include <HTTPClient.h>
+#endif
+
+WebServer web(80); Preferences pref;
+float amp[4] = {0}; bool actif[4] = {false}; unsigned long tDetecte[4] = {0};
+bool aspi = false, force = false; unsigned long tOutil = 0, tForce = 0, tDebutAspi = 0;
+double secondes = 0; int vanneOuverte = -1; unsigned long tVanne = 0;
+
+void relais(bool on) { digitalWrite(PIN_RELAIS, (on ^ RELAIS_ACTIF_BAS) ? HIGH : LOW); digitalWrite(PIN_LED, on); }
+float mesureA(int pin) {   // courant efficace sur 100 ms (5 périodes)
+  long n = 0; double s = 0, s2 = 0; unsigned long t0 = millis();
+  while (millis() - t0 < 100) { int v = analogReadMilliVolts(pin); s += v; s2 += (double)v * v; n++; }
+  if (n < 10) return 0; double moy = s / n, var = s2 / n - moy * moy; if (var < 0) var = 0;
+  return sqrt(var) / 1000.0 * A_PAR_VOLT;
+}
+void sauver() { pref.putFloat("seuil", SEUIL_A); pref.putULong("tempo", TEMPO_ARRET_MS); pref.putFloat("hfil", HEURES_FILTRE); pref.putDouble("sec", secondes); }
+#if VANNES
+void servo(int i, int us) { ledcWrite(PIN_VANNE[i], (uint32_t)us * 16383UL / 20000UL); }
+void vannes(int ouverte) {   // une seule vanne ouverte ; -1 : on garde la dernière (l'aspirateur ne force jamais tout fermé)
+  if (ouverte < 0 || ouverte == vanneOuverte) return;
+  for (int i = 0; i < NB_OUTILS; i++) servo(i, i == ouverte ? VANNE_OUVERTE_US : VANNE_FERMEE_US);
+  vanneOuverte = ouverte; tVanne = millis();
+}
+void ntfy(const String& ti, const String& m) { if (WiFi.status() != WL_CONNECTED) return; HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end(); }
+#endif
+String page() {
+  String s = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=3><title>Aspiration</title><body style='font-family:sans-serif;max-width:520px;margin:auto;padding:10px'><h2>Aspiration de l'atelier</h2>";
+  s += "<p style='font-size:22px'>Aspirateur : <b>" + String(aspi ? (force ? "MARCHE FORCÉE" : "MARCHE") : "arrêt") + "</b></p><table border=1 cellpadding=5 style=border-collapse:collapse><tr><th>Outil</th><th>Courant</th><th>État</th></tr>";
+  for (int i = 0; i < NB_OUTILS; i++) s += "<tr><td>" + String(NOMS[i]) + "</td><td>" + String(amp[i], 1) + " A</td><td>" + String(actif[i] ? "tourne" : "—") + String(i == vanneOuverte ? " · vanne ouverte" : "") + "</td></tr>";
+  float h = secondes / 3600.0;
+  s += "</table><p>Aspiration depuis le dernier nettoyage : <b>" + String(h, 1) + " h</b> / " + String(HEURES_FILTRE, 0) + " h" + (h >= HEURES_FILTRE ? " <b style=color:#a00>→ vider le bac, nettoyer le filtre</b>" : "") + " <a href=/filtre>filtre nettoyé</a></p>";
+  s += "<p><a href=/force>" + String(force ? "Arrêter la marche forcée" : "Marche forcée 30 min") + "</a></p>";
+  s += "<form action=/reglages><p>Seuil de détection <input name=s type=number step=0.1 value=" + String(SEUIL_A, 1) + " style=width:60px> A</p><p>Temporisation d'arrêt <input name=t type=number value=" + String(TEMPO_ARRET_MS / 1000) + " style=width:60px> s</p><p>Rappel filtre toutes les <input name=f type=number value=" + String(HEURES_FILTRE, 0) + " style=width:60px> h</p><button>Enregistrer</button></form><p><a href=/api>données (JSON)</a></p></body>";
+  return s;
+}
+void retour() { web.sendHeader("Location", "/"); web.send(303); }
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_RELAIS, OUTPUT); pinMode(PIN_LED, OUTPUT); relais(false); pinMode(PIN_BOUTON, INPUT_PULLUP);
+  analogSetAttenuation(ADC_11db);
+  pref.begin("aspi", false); SEUIL_A = pref.getFloat("seuil", SEUIL_A); TEMPO_ARRET_MS = pref.getULong("tempo", TEMPO_ARRET_MS); HEURES_FILTRE = pref.getFloat("hfil", HEURES_FILTRE); secondes = pref.getDouble("sec", 0);
+#if VANNES
+  for (int i = 0; i < NB_OUTILS; i++) ledcAttach(PIN_VANNE[i], 50, 14);
+  vannes(0);
+#endif
+  WiFi.mode(WIFI_STA); WiFi.setHostname(HOSTNAME); WiFi.begin(WIFI_SSID, WIFI_PASS);
+  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) { WiFi.mode(WIFI_AP_STA); WiFi.softAP("Aspiration-Atelier", "atelier1234"); WiFi.begin(WIFI_SSID, WIFI_PASS); }
+  MDNS.begin(HOSTNAME);
+  web.on("/", []() { web.send(200, "text/html; charset=utf-8", page()); });
+  web.on("/force", []() { force = !force; tForce = millis(); if (force) { aspi = true; tDebutAspi = millis(); relais(true); } retour(); });
+  web.on("/filtre", []() { secondes = 0; sauver(); retour(); });
+  web.on("/reglages", []() { float s = web.arg("s").toFloat(); long t = web.arg("t").toInt(); float f = web.arg("f").toFloat();
+    if (s >= 0.2 && s <= 10) SEUIL_A = s; if (t >= 1 && t <= 120) TEMPO_ARRET_MS = t * 1000UL; if (f >= 1 && f <= 200) HEURES_FILTRE = f; sauver(); retour(); });
+  web.on("/api", []() { String j = "{\"aspirateur\":" + String(aspi ? "true" : "false") + ",\"heures\":" + String(secondes / 3600.0, 2) + ",\"outils\":["; for (int i = 0; i < NB_OUTILS; i++) j += String(i ? "," : "") + "{\"nom\":\"" + NOMS[i] + "\",\"A\":" + String(amp[i], 2) + "}"; web.send(200, "application/json", j + "]}"); });
+  web.begin();
+}
+void loop() {
+  web.handleClient();
+  unsigned long t = millis(); int qui = -1; bool unOutil = false;
+  for (int i = 0; i < NB_OUTILS; i++) {
+    amp[i] = mesureA(PIN_PINCE[i]); bool a = amp[i] > (actif[i] ? SEUIL_A * 0.6 : SEUIL_A);
+    if (a && !tDetecte[i]) tDetecte[i] = t; if (!a) tDetecte[i] = 0; actif[i] = a;
+    if (a) { unOutil = true; tOutil = t; if (qui < 0) qui = i; }
+  }
+#if VANNES
+  vannes(qui);                                         // la vanne de l'outil qui tourne s'ouvre avant le démarrage
+  if (tVanne && t - tVanne > 1500) { for (int i = 0; i < NB_OUTILS; i++) ledcWrite(PIN_VANNE[i], 0); tVanne = 0; }   // servos au repos : pas de bourdonnement
+#endif
+  if (unOutil && !aspi && qui >= 0 && t - tDetecte[qui] >= RETARD_DEMARRAGE_MS) { aspi = true; tDebutAspi = t; relais(true); }
+  if (!unOutil && aspi && !force && t - tOutil > TEMPO_ARRET_MS) { aspi = false; relais(false); }
+  if (force && t - tForce > FORCE_MS) { force = false; }
+  static bool bAvant = HIGH; bool b = digitalRead(PIN_BOUTON);
+  if (bAvant == HIGH && b == LOW) { delay(30); force = !force; tForce = t; if (force) { aspi = true; tDebutAspi = t; relais(true); } }
+  bAvant = b;
+  static unsigned long tSec = 0; if (t - tSec >= 1000) { if (aspi) secondes += (t - tSec) / 1000.0; tSec = t;
+    static unsigned long tSave = 0; if (t - tSave > 600000UL) { tSave = t; sauver(); }
+#if VANNES
+    static bool prevenu = false; if (secondes / 3600.0 >= HEURES_FILTRE && !prevenu) { prevenu = true; ntfy("Aspiration : filtre", "Vider le bac et nettoyer le filtre (" + String(secondes / 3600.0, 1) + " h d'aspiration)."); } if (secondes < 60) prevenu = false;
+#endif
+  }
+}
+`;
+  KITS.e_aspiration = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, 1 outil, temporisation"], ["confort", "Confort — ESP32, jusqu'à 4 outils, page web, compteur d'heures du filtre"], ["pro", "Pro — + une vanne motorisée par outil, rappel filtre sur le téléphone"]] },
+      { id: "nOut", label: "Nombre de prises « outil »", type: "num", def: 2, min: 1, max: 4, si: (p) => p.niveau !== "base" },
+      { id: "wOut", label: "Puissance du plus gros outil", unit: "W", type: "num", def: 1800, min: 300, max: 3000, step: 50 },
+      { id: "wAsp", label: "Puissance de l'aspirateur", unit: "W", type: "num", def: 1400, min: 300, max: 2400, step: 50 },
+      { id: "circ", label: "Alimentation", type: "sel", def: "un", options: [["un", "Un seul circuit 16 A (une fiche)"], ["deux", "Deux circuits : outils et aspirateur séparés (deux fiches)"]] },
+      { id: "dVan", label: "Distance coffret → vanne la plus loin", unit: "m", type: "num", def: 4, min: 0.5, max: 15, step: 0.5, si: (p) => p.niveau === "pro" },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"], ["pro", "Pro"]],
+    compare: [
+      ["Carte", "Arduino Nano", "ESP32 (Wi-Fi)", "ESP32 (Wi-Fi)"],
+      ["Outils surveillés", "1 prise (pince ampèremétrique)", "1 à 4 prises (une pince chacune)", "1 à 4 prises"],
+      ["Aspirateur", "démarre 0,7 s après l'outil, s'arrête 6 s après", "idem, réglable sur la page web", "idem"],
+      ["Vannes du réseau d'aspiration", "—", "—", "une vanne motorisée par outil : seule celle de l'outil qui tourne s'ouvre"],
+      ["Suivi", "voyant, bouton marche forcée 30 min", "page web : courant de chaque outil, heures d'aspiration, rappel filtre", "+ notification sur le téléphone"],
+    ],
+    evolution: "Même coffret, même contacteur. Base → Confort : ESP32 à la place du Nano, une pince par prise. Confort → Pro : servomoteurs sur les vannes et leur alimentation 5 V.",
+    build(p) {
+      const esp = p.niveau !== "base", pro = p.niveau === "pro", n = esp ? Math.min(4, Math.max(1, Math.round(p.nOut))) : 1, deux = p.circ === "deux";
+      const iO = p.wOut / 230, iA = p.wAsp / 230, tot = p.wOut + p.wAsp, trop = !deux && tot > 3500;
+      const blocs = [], fils = [], runs = [], extra = [], V = esp ? "3V3" : "+5V", pin = (a, g) => esp ? "GPIO " + g : a;
+      const NOMS = ["Scie sur table", "Raboteuse", "Ponceuse", "Toupie"], GP = [34, 35, 32, 33], GV = [13, 14, 27, 26];
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      for (let i = 0; i < n; i++) { const id = "sct" + i; blocs.push({ id, k: "sct013", side: "L", titre: "Pince SCT-013-030 — prise « " + NOMS[i].toLowerCase() + " »", pins: [["jack → pont 2 × 10 kΩ + 10 µF (point milieu à " + (esp ? "1,65" : "2,5") + " V)", V], ["sortie", null], ["GND", "GND"]] }); fils.push({ a: id + ".sortie", b: "mcu." + pin("A" + i, GP[i]), t: "AN", lab: "milieu du pont" }); }
+      blocs.push({ id: "rel", k: "relais1", side: "R", titre: "Relais 10 A → bobine du contacteur", pins: [["VCC", "+5V"], ["GND", "GND"], ["IN", null], ["contact NO → bobine A1 (230 V)", null]] }); fils.push({ a: "rel.IN", b: "mcu." + pin("D7", 25), t: "ON" });
+      blocs.push({ id: "ct", k: "contacteur", titre: "Contacteur 25 A — prise de l'aspirateur" });
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton « marche forcée 30 min »", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu." + pin("D2", 4), t: "ON", lab: "pull-up interne" });
+      if (!esp) { blocs.push({ id: "led", k: "led", side: "R", titre: "Voyant « aspirateur »", pins: [["anode (330 Ω)", null], ["cathode", "GND"]] }); fils.push({ a: "led.anode (330 Ω)", b: "mcu.D13", t: "ON" }); }
+      if (pro) for (let i = 0; i < n; i++) { const id = "sv" + i; blocs.push({ id, titre: "Servo MG996R — vanne « " + NOMS[i].toLowerCase() + " »", side: "R", dehors: true, pins: [["signal (orange)", null], ["+ (rouge) ← 5 V servos", null], ["− (marron)", "GND"]] }); fils.push({ a: id + ".signal (orange)", b: "mcu.GPIO " + GV[i], t: "PWM" }); }
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      runs.push({ a: deux ? "Entrée « outils » (fiche 16 A)" : "Entrée secteur (fiche 16 A, outils + aspirateur)", court: "entrée", t: "ac", L: 3, I: deux ? iO : Math.min(16, iO + iA), prot: "disjoncteur 16 A + différentiel 30 mA du circuit de l'atelier" });
+      if (deux) runs.push({ a: "Entrée « aspirateur » (2e fiche 16 A, autre circuit)", court: "entrée 2", t: "ac", L: 3, I: iA, prot: "disjoncteur 16 A + différentiel 30 mA du 2e circuit" });
+      for (let i = 0; i < n; i++) runs.push({ a: "Prise « " + NOMS[i].toLowerCase() + " » (passe dans la pince)", court: "outil " + (i + 1), t: "ac", L: 0.3, I: iO, prot: "celui de l'entrée" });
+      runs.push({ a: "Prise de l'aspirateur (après le contacteur)", court: "aspirateur", t: "ac", L: 0.3, I: iA, prot: "celui de l'entrée" });
+      if (pro) runs.push({ a: "Coffret → servos des vannes", court: "vannes", L: p.dVan, ref: "câble 3 × 0,75 mm² (servo : signal, +5 V, masse) ou rallonge servo", note: "Au-delà de 3 m : câble 3 × 0,75 mm² pour le +5 V et la masse, signal dans le même câble. Masse des servos reliée à celle de l'ESP32." });
+      extra.push(["Prises de courant 16 A 2P+T en saillie (outils + aspirateur), fixées sur le coffret ou à côté", n + 1, 6, "prise saillie IP55 Legrand Plexo ou Schneider Mureva", "Würth, magasins de bricolage"],
+        ["Fiche mâle 16 A 2P+T (au bout du câble d'entrée)", deux ? 2 : 1, 5, "fiche caoutchouc Legrand ou Hager", "Würth, magasins de bricolage"],
+        ["Bornier Wago 221 (5 entrées) pour la répartition L / N / PE", 4, 1.2, "Wago 221-415 ✓ (RS 883-7557)", "Würth, RS"], ["Fil 2,5 mm² H07V-K (bleu, marron, vert-jaune) pour la puissance", 1, 8, "H07V-K 2,5 mm²", "Würth, magasins de bricolage"]);
+      if (pro) extra.push(["Vannes d'aspiration (« blast gates ») Ø 100 ou Ø 58 selon le réseau, à fermeture coulissante", n, 12, "vanne à guillotine plastique ou alu (ou imprimée en 3D)", "magasins de bois, Amazon"], ["Servomoteurs métal MG996R (un par vanne) + palonnier et tringle Ø 2 mm", n, 6, "MG996R", "AZ-Delivery, Amazon"], ["Convertisseur 12 V → 5 V 5 A pour les servos (séparé de l'ESP32) + condensateur 1 000 µF", 1, 8, "module XL4015 5 A réglé à 5,2 V", "AZ-Delivery, Amazon"]);
+      let code = esp ? CODE_ASPI_ESP : CODE_ASPI_BASE;
+      if (esp) code = repl(code, [["#define VANNES 0", "#define VANNES " + (pro ? 1 : 0)], ["const int NB_OUTILS = 2;", "const int NB_OUTILS = " + n + ";"]]);
+      const conception = [
+        "Principe : une pince ampèremétrique (SCT-013) est refermée autour du fil de phase de chaque prise « outil », dans le coffret ; dès que l'outil tire plus de 0,8 A, " + (esp ? "l'ESP32" : "le Nano") + " fait coller le contacteur de la prise de l'aspirateur. Rien n'est coupé dans le circuit des outils : ils marchent même si l'électronique est en panne.",
+        "Démarrage décalé de " + (esp ? "0,9" : "0,7") + " s : les deux moteurs ne démarrent pas ensemble (l'appel de courant cumulé ferait sauter le disjoncteur). Arrêt 6 s après l'outil pour vider le tuyau ; bouton « marche forcée 30 min » pour le balayage.",
+        "Contacteur 25 A (bobine 230 V) plutôt qu'un relais : le moteur d'un aspirateur appelle 5 à 8 fois son courant au démarrage, un petit relais de module y soude ses contacts. Le relais du module ne commande que la bobine (quelques mA).",
+        "Mesure : courant efficace calculé sur " + (esp ? "100" : "200") + " ms (moyenne retirée), seuil avec hystérésis pour ne pas battre au ralenti de l'outil."];
+      if (esp) conception.push("Page web http://aspiration.local : courant de chaque outil, état de l'aspirateur, marche forcée, réglages (seuil, temporisation), heures d'aspiration depuis le dernier nettoyage et rappel « vider le bac / nettoyer le filtre ». Sans box : Wi-Fi « Aspiration-Atelier » (atelier1234).");
+      if (pro) conception.push("Vannes motorisées : un servomoteur MG996R par vanne du réseau. Quand un outil démarre, sa vanne s'ouvre et les autres se ferment AVANT que l'aspirateur ne démarre : toute l'aspiration va à l'outil qui travaille. Les servos sont ensuite mis au repos (pas de bourdonnement). Alimentation 5 V séparée de 5 A (un servo bloqué tire 2 A). Notification sur le téléphone (appli ntfy) quand le filtre est à nettoyer.");
+      conception.push(deux ? "Deux circuits : outils et aspirateur sur deux disjoncteurs différents, la meilleure solution pour les gros outils." : trop ? `Attention : outil ${p.wOut} W + aspirateur ${p.wAsp} W = ${tot} W, plus que les 3 680 W d'un circuit 16 A. Choisir « Deux circuits », ou un aspirateur moins puissant.` : `Un seul circuit 16 A : outil ${p.wOut} W + aspirateur ${p.wAsp} W = ${tot} W, sous les 3 680 W admis.`);
+      return { blocs, fils, runs, extra, w12: pro ? 20 : 0, code, biblio: [], horsTotal: "électronique et prises ; l'aspirateur, le réseau de tuyaux et les outils ne sont pas comptés",
+        conception,
+        montage: ["TOUT HORS TENSION, fiches débranchées. Coffret fermé IP55, presse-étoupes en bas ; les prises de sortie vissées sur le coffret ou juste à côté.",
+          "Puissance (fil 2,5 mm²) : entrée → borniers L / N / PE → prises « outil » en direct ; prise de l'aspirateur par les pôles du contacteur (L et N coupés). Terre (vert-jaune) reliée à toutes les prises.",
+          "Pinces : chaque pince entoure le seul fil de PHASE (marron) de sa prise « outil », jamais le câble entier (les deux fils ensemble s'annulent : 0 A mesuré). Flèche de la pince dans le sens du courant (sans importance pour la mesure efficace).",
+          "Pont de point milieu de chaque pince : 2 × 10 kΩ entre " + (esp ? "3V3" : "5V") + " et GND, condensateur 10 µF sur la résistance du bas ; la pince entre le point milieu et l'entrée analogique (le jack de la pince : pointe et manchon).",
+          "Bobine du contacteur : phase → contact NO du relais → A1 ; A2 → neutre. Le module relais en 5 V, IN sur " + pin("D7", "25") + ".",
+          "Régler le convertisseur à 5,1 V avant de brancher la carte, puis téléverser" + (esp ? " (nom et mot de passe du Wi-Fi en haut du programme)" : "") + "."].concat(pro ? ["Vannes : servo fixé sur le corps de la vanne, palonnier relié à la guillotine par une tringle Ø 2 mm ; régler VANNE_OUVERTE_US / VANNE_FERMEE_US (1 000 à 2 000 µs) pour que la course soit complète sans forcer en butée.", "Alimentation des servos : convertisseur 5 A réglé à 5,2 V, condensateur 1 000 µF sur sa sortie, sa masse reliée à celle de l'ESP32."] : []),
+        essais: [["Sortie du convertisseur (carte débranchée)", "5,05 à 5,15 V"], ["Moniteur série" + (esp ? " ou page web" : "") + ", outil à l'arrêt", "moins de 0,2 A (bruit)"], ["Outil en marche à vide", "1 à 4 A affichés ; l'aspirateur démarre après " + (esp ? "0,9" : "0,7") + " s"], ["Outil arrêté", "l'aspirateur s'arrête 6 s plus tard"], ["Bouton marche forcée", "aspirateur en marche, voyant clignote ; second appui : arrêt"], ["Débrancher la carte (5 V coupé)", "l'outil marche toujours, l'aspirateur s'arrête (sécurité)"]].concat(pro ? [["Démarrer l'outil 2", "sa vanne s'ouvre, les autres se ferment, puis l'aspirateur démarre"]] : []),
+        chaine: (r) => chaineSecteur(r, [[{ t: deux ? "Circuit 1 (16 A)\noutils" : "Circuit 16 A\n(une fiche)", c: "#8b5a2b" }, { t: "Prises outils\n(pinces sur la phase)", c: "#0c8599" }], [{ t: deux ? "Circuit 2 (16 A)\naspirateur" : "même circuit", c: "#8b5a2b" }, { t: "Contacteur 25 A\nbobine 230 V", c: "#8b5a2b" }, { t: "Prise aspirateur\n" + p.wAsp + " W", c: "#8b5a2b" }]]),
+        alertes: ["Montage en 230 V : coffret fermé et relié à la terre, tout câblage hors tension ; en cas de doute, le faire vérifier par un électricien.", "La pince ne se referme que sur UN conducteur (la phase)."].concat(trop ? [`${tot} W sur un seul circuit 16 A : risque de disjonction, choisir deux circuits.`] : []).concat(pro ? ["Ne jamais laisser toutes les vannes fermées aspirateur en marche : le programme garde toujours une vanne ouverte."] : []) };
+    },
+  };
+  if (G.ELEC && !G.ELEC.some((x) => x.id === "e_aspiration")) G.ELEC.push({ id: "e_aspiration", titre: "Aspiration automatique de l'atelier (l'aspirateur démarre avec l'outil)", carte: "Arduino Nano ou ESP32", niveau: "Intermédiaire (230 V)", liens: [],
+    resume: "L'aspirateur ou le cyclone démarre tout seul quand la scie, la raboteuse ou la ponceuse se met en route (pince ampèremétrique sur la prise de l'outil), puis s'arrête quelques secondes après. Démarrage décalé (pas de disjonction), contacteur pour le moteur, marche forcée. Confort : jusqu'à 4 outils, page web, compteur d'heures du filtre ; Pro : une vanne motorisée par outil.",
+    materiel: [["Voir la réalisation clé en main", 1, 0]], cablage: [], biblio: [], code: CODE_ASPI_BASE, etapes: [] });
+  // =====================================================================================================
+  // Régulateur de fermentation (moûts d'eau-de-vie, vin de fruits, bière) et compte-tours du tour à bois
+  Object.assign(LIB, {
+    hall: { nom: "Capteur à effet Hall A3144 (module KY-003) + aimant néodyme Ø 10 × 3 mm", ref: "module KY-003 / A3144 (sortie tout ou rien), aimant néodyme Ø 10 × 3 N42", ou: "AZ-Delivery, Gotronic, Amazon", prix: 4, din: 0, ma5: 5 },
+    pot: { nom: "Potentiomètre 10 kΩ linéaire + bouton", ref: "potentiomètre 10 kΩ lin. axe 6 mm", ou: "RS, Conrad, Gotronic", prix: 3, din: 0 },
+    fourche: { nom: "Compteur de bulles : capteur optique à fourche ou réflectif (TCRT5000) collé sur le barboteur", ref: "module TCRT5000 ou fourche optique 10 mm (sortie numérique)", ou: "AZ-Delivery, Gotronic, Amazon", prix: 3, din: 0, ma5: 20 },
+  });
+  const CODE_FERM_BASE = String.raw`// Régulateur de fermentation — NIVEAU BASE (Arduino Nano) — Atelier Créateur (Oodadou)
+// Sonde DS18B20 dans un doigt de gant plongé dans le moût, chauffage (tapis ou ceinture) par relais,
+// consigne réglée avec deux boutons et gardée en mémoire, écran : température, consigne, chauffe.
+// Sécurité : sonde absente ou moût au-dessus de 32 °C → chauffage coupé, voyant clignotant.
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <Wire.h>
+#include <Adafruit_SSD1306.h>
+#include <EEPROM.h>
+const int PIN_SONDE = 2, PIN_PLUS = 3, PIN_MOINS = 4, PIN_CHAUFFE = 7, PIN_LED = 13;
+const bool RELAIS_ACTIF_BAS = true;
+float CONSIGNE = 20.0;                    // °C
+const float HYST = 0.3, T_SECU = 32.0;    // chauffe sous consigne - 0,3 ; arrêt à consigne
+OneWire ow(PIN_SONDE); DallasTemperature sonde(&ow); Adafruit_SSD1306 ecran(128, 64, &Wire, -1);
+bool chauffe = false, defaut = false; float tMin = 99, tMax = -99;
+void relais(bool on) { digitalWrite(PIN_CHAUFFE, (on ^ RELAIS_ACTIF_BAS) ? HIGH : LOW); }
+void setup() {
+  pinMode(PIN_CHAUFFE, OUTPUT); relais(false); pinMode(PIN_LED, OUTPUT); pinMode(PIN_PLUS, INPUT_PULLUP); pinMode(PIN_MOINS, INPUT_PULLUP);
+  float c; EEPROM.get(0, c); if (c >= 5 && c <= 35) CONSIGNE = c;
+  sonde.begin(); ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C); ecran.setTextColor(SSD1306_WHITE);
+}
+void loop() {
+  static unsigned long tB = 0;
+  if (millis() - tB > 250) { bool p = !digitalRead(PIN_PLUS), m = !digitalRead(PIN_MOINS);
+    if (p || m) { CONSIGNE = constrain(CONSIGNE + (p ? 0.5 : -0.5), 5.0, 35.0); EEPROM.put(0, CONSIGNE); tB = millis(); } }
+  static unsigned long tM = 0; if (millis() - tM < 2000) return; tM = millis();
+  sonde.requestTemperatures(); float t = sonde.getTempCByIndex(0);
+  defaut = (t < -50 || t == 85.0 || t > T_SECU);
+  if (defaut) chauffe = false; else { if (t < CONSIGNE - HYST) chauffe = true; if (t >= CONSIGNE) chauffe = false; if (t < tMin) tMin = t; if (t > tMax) tMax = t; }
+  relais(chauffe); digitalWrite(PIN_LED, defaut ? (millis() / 500) % 2 : chauffe);
+  ecran.clearDisplay(); ecran.setTextSize(1); ecran.setCursor(0, 0); ecran.print("Fermentation");
+  ecran.setTextSize(3); ecran.setCursor(0, 14); if (t < -50) ecran.print("--.-"); else ecran.print(t, 1);
+  ecran.setTextSize(1); ecran.setCursor(0, 44); ecran.print("Consigne "); ecran.print(CONSIGNE, 1); ecran.print(chauffe ? "  CHAUFFE" : "");
+  ecran.setCursor(0, 56); if (defaut) ecran.print(t < -50 ? "SONDE ABSENTE" : "TROP CHAUD"); else { ecran.print("min "); ecran.print(tMin, 1); ecran.print(" max "); ecran.print(tMax, 1); }
+  ecran.display();
+}
+`;
+  const CODE_FERM_ESP = String.raw`// Régulateur de fermentation — NIVEAU CONFORT / PRO (ESP32) — Atelier Créateur (Oodadou)
+// Chauffage (tapis / ceinture) et froid (réfrigérateur ou congélateur détourné, compresseur protégé :
+// 5 min d'arrêt minimum), consigne en deux phases (ex. 20 °C pendant 7 jours puis 16 °C),
+// page web http://fermentation.local avec courbe des 7 derniers jours, alertes sur le téléphone (ntfy).
+// Pro : compteur de bulles sur le barboteur → activité de la fermentation et alerte « fermentation terminée ? ».
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <HTTPClient.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+
+const char* WIFI_SSID = "NOM_DE_TON_WIFI";
+const char* WIFI_PASS = "MOT_DE_PASSE_WIFI";
+const char* HOSTNAME = "fermentation";
+const char* NTFY_SUJET = "fermentation-cave-p4m8";
+#define FROID 1                            // 1 = un réfrigérateur ou congélateur refroidit la cuve
+#define BULLES 0                           // 1 = compteur de bulles (niveau Pro)
+const int PIN_SONDE = 4, PIN_CHAUD = 25, PIN_FROID = 26, PIN_BULLE = 27, PIN_LED = 2;
+const bool RELAIS_ACTIF_BAS = true;
+float C1 = 20.0, C2 = 16.0; int JOURS1 = 7;   // consigne phase 1 pendant JOURS1 jours, puis phase 2
+float HYST = 0.3, ECART_ALERTE = 2.0;
+const float T_SECU = 32.0;
+const unsigned long ANTI_COURT_CYCLE_MS = 300000UL;   // compresseur : 5 min entre arrêt et redémarrage
+
+OneWire ow(PIN_SONDE); DallasTemperature sondes(&ow); WebServer web(80); Preferences pref;
+float tCuve = NAN, tAir = NAN; bool chaud = false, froid = false; unsigned long tFroidOff = 0, tHorsPlage = 0, tAl[4] = {0};
+uint32_t debutEpoch = 0; unsigned long debutMs = 0; int nSondes = 0;
+float histo[168]; int nh = 0;               // une valeur par heure, 7 jours
+volatile unsigned long nBulles = 0, tDerBulle = 0; float bpm = 0, bpmMax = 0; float bpmH[168]; bool finAnnoncee = false;
+
+void rel(int pin, bool on) { digitalWrite(pin, (on ^ RELAIS_ACTIF_BAS) ? HIGH : LOW); }
+void ntfy(int k, const String& ti, const String& m) { if (WiFi.status() != WL_CONNECTED || (tAl[k] && millis() - tAl[k] < 6UL * 3600000UL)) return; tAl[k] = millis(); HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end(); }
+#if BULLES
+void IRAM_ATTR bulle() { unsigned long t = millis(); if (t - tDerBulle > 150) { nBulles++; tDerBulle = t; } }   // anti-rebond 150 ms
+#endif
+float jours() { return (millis() - debutMs) / 86400000.0 + pref.getFloat("j0", 0); }
+float consigne() { return jours() < JOURS1 ? C1 : C2; }
+void sauver() { pref.putFloat("c1", C1); pref.putFloat("c2", C2); pref.putInt("j1", JOURS1); pref.putFloat("hy", HYST); }
+String courbe(float* v, int n, float lo, float hi, const char* coul) {
+  String s = "<svg viewBox='0 0 336 120' width=100% style='background:#f7f7f7'><polyline fill=none stroke=" + String(coul) + " stroke-width=2 points='";
+  for (int i = 0; i < n; i++) { float y = 115 - (v[i] - lo) / (hi - lo) * 110; s += String(i * 2) + "," + String(constrain(y, 0.0f, 120.0f), 1) + " "; }
+  return s + "'/></svg>";
+}
+String page() {
+  String s = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=30><title>Fermentation</title><body style='font-family:sans-serif;max-width:520px;margin:auto;padding:10px'><h2>Fermentation</h2>";
+  s += "<p style='font-size:28px;margin:4px 0'>" + (isnan(tCuve) ? String("sonde ?") : String(tCuve, 1) + " °C") + "</p><p>Consigne <b>" + String(consigne(), 1) + " °C</b> (jour " + String(jours(), 1) + ", phase " + String(jours() < JOURS1 ? 1 : 2) + ") · " + String(chaud ? "CHAUFFE" : froid ? "REFROIDIT" : "repos") + (isnan(tAir) ? String("") : " · air " + String(tAir, 1) + " °C") + "</p>";
+  float lo = 99, hi = -99; for (int i = 0; i < nh; i++) { lo = min(lo, histo[i]); hi = max(hi, histo[i]); } if (nh) { lo -= 1; hi += 1; s += "<p>7 derniers jours (" + String(lo + 1, 1) + " à " + String(hi - 1, 1) + " °C)</p>" + courbe(histo, nh, lo, hi, "#c00"); }
+#if BULLES
+  s += "<p>Activité : <b>" + String(bpm, 1) + " bulles/min</b> (maxi " + String(bpmMax, 0) + ")</p>"; if (nh) s += courbe(bpmH, nh, 0, max(bpmMax, 5.0f), "#06c");
+#endif
+  s += "<form action=/reglages><p>Phase 1 : <input name=c1 type=number step=0.5 value=" + String(C1, 1) + " style=width:60px> °C pendant <input name=j type=number value=" + String(JOURS1) + " style=width:50px> jours</p><p>Phase 2 : <input name=c2 type=number step=0.5 value=" + String(C2, 1) + " style=width:60px> °C</p><button>Enregistrer</button></form>";
+  s += "<p><a href=/nouvelle onclick=\"return confirm('Nouvelle fermentation : jour 0 ?')\">Nouvelle fermentation (remet le jour à 0)</a> · <a href=/api>JSON</a></p></body>";
+  return s;
+}
+void retour() { web.sendHeader("Location", "/"); web.send(303); }
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_CHAUD, OUTPUT); pinMode(PIN_FROID, OUTPUT); rel(PIN_CHAUD, false); rel(PIN_FROID, false); pinMode(PIN_LED, OUTPUT);
+  pref.begin("ferm", false); C1 = pref.getFloat("c1", C1); C2 = pref.getFloat("c2", C2); JOURS1 = pref.getInt("j1", JOURS1); HYST = pref.getFloat("hy", HYST);
+  debutMs = millis(); tFroidOff = millis();   // au démarrage le compresseur attend aussi 5 min
+  sondes.begin(); nSondes = sondes.getDeviceCount();
+#if BULLES
+  pinMode(PIN_BULLE, INPUT_PULLUP); attachInterrupt(digitalPinToInterrupt(PIN_BULLE), bulle, FALLING);
+#endif
+  WiFi.mode(WIFI_STA); WiFi.setHostname(HOSTNAME); WiFi.begin(WIFI_SSID, WIFI_PASS);
+  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) { WiFi.mode(WIFI_AP_STA); WiFi.softAP("Fermentation", "levure1234"); WiFi.begin(WIFI_SSID, WIFI_PASS); }
+  MDNS.begin(HOSTNAME);
+  web.on("/", []() { web.send(200, "text/html; charset=utf-8", page()); });
+  web.on("/reglages", []() { float a = web.arg("c1").toFloat(), b = web.arg("c2").toFloat(); int j = web.arg("j").toInt();
+    if (a >= 5 && a <= 35) C1 = a; if (b >= 5 && b <= 35) C2 = b; if (j >= 0 && j <= 60) JOURS1 = j; sauver(); retour(); });
+  web.on("/nouvelle", []() { pref.putFloat("j0", 0); debutMs = millis(); nh = 0; bpmMax = 0; finAnnoncee = false; retour(); });
+  web.on("/api", []() { web.send(200, "application/json", "{\"cuve\":" + (isnan(tCuve) ? String("null") : String(tCuve, 2)) + ",\"consigne\":" + String(consigne(), 1) + ",\"chauffe\":" + String(chaud ? "true" : "false") + ",\"froid\":" + String(froid ? "true" : "false") + ",\"jour\":" + String(jours(), 2) + ",\"bulles_min\":" + String(bpm, 1) + "}"); });
+  web.begin();
+}
+void loop() {
+  web.handleClient();
+  static unsigned long tM = 0; if (millis() - tM < 5000) return; tM = millis();
+  sondes.requestTemperatures(); float t = sondes.getTempCByIndex(0); tCuve = (t < -50 || t == 85.0) ? NAN : t;
+  if (nSondes > 1) { float a = sondes.getTempCByIndex(1); tAir = a < -50 ? NAN : a; }
+  float c = consigne(); unsigned long now = millis();
+  if (isnan(tCuve) || tCuve > T_SECU) { chaud = false; ntfy(0, "Fermentation : sonde", isnan(tCuve) ? "Sonde absente : chauffage et froid coupes." : "Mout a " + String(tCuve, 1) + " C : chauffage coupe."); }
+  else {
+    if (tCuve < c - HYST) chaud = true; if (tCuve >= c) chaud = false;
+#if FROID
+    if (!froid && tCuve > c + HYST + 0.2 && now - tFroidOff > ANTI_COURT_CYCLE_MS) froid = true;
+    if (froid && tCuve <= c) { froid = false; tFroidOff = now; }
+#endif
+    if (fabs(tCuve - c) > ECART_ALERTE) { if (!tHorsPlage) tHorsPlage = now; if (now - tHorsPlage > 3600000UL) ntfy(1, "Fermentation hors plage", String(tCuve, 1) + " C pour " + String(c, 1) + " C depuis 1 h."); } else tHorsPlage = 0;
+  }
+  if (isnan(tCuve) && froid) { froid = false; tFroidOff = now; }
+  if (froid) chaud = false;
+  rel(PIN_CHAUD, chaud); bool f0 = froid; rel(PIN_FROID, f0); digitalWrite(PIN_LED, chaud || froid);
+#if BULLES
+  static unsigned long tBpm = 0, n0 = 0; if (now - tBpm >= 600000UL) { unsigned long n = nBulles; bpm = (n - n0) / ((now - tBpm) / 60000.0); n0 = n; tBpm = now; if (bpm > bpmMax) bpmMax = bpm; }
+#endif
+  static unsigned long tH = 0; static double somme = 0; static int ns = 0; if (!isnan(tCuve)) { somme += tCuve; ns++; }
+  if (now - tH >= 3600000UL && ns) { if (nh == 168) { for (int i = 1; i < 168; i++) { histo[i - 1] = histo[i]; bpmH[i - 1] = bpmH[i]; } nh = 167; } histo[nh] = somme / ns; bpmH[nh] = bpm; nh++; somme = 0; ns = 0; tH = now; pref.putFloat("j0", jours()); debutMs = now;
+#if BULLES
+    // fermentation terminée ? l'activité est tombée sous 1 bulle/min pendant 12 h après avoir dépassé 10 bulles/min
+    if (bpmMax > 10 && nh >= 12 && !finAnnoncee) { bool calme = true; for (int i = nh - 12; i < nh; i++) if (bpmH[i] > 1.0) calme = false; if (calme) { finAnnoncee = true; ntfy(2, "Fermentation terminee ?", "Plus de bullage depuis 12 h : verifier au densimetre (2 mesures identiques a 2 jours d'intervalle)."); } }
+#endif
+  }
+}
+`;
+  KITS.e_fermentation = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "confort", options: [["base", "Base — Nano, chauffage seul, écran, 2 boutons"], ["confort", "Confort — ESP32, chauffage + froid, consigne en 2 phases, courbe 7 jours, alertes"], ["pro", "Pro — + compteur de bulles : activité et fin de fermentation"]] },
+      { id: "vol", label: "Volume de moût", unit: "L", type: "num", def: 30, min: 5, max: 200, step: 5 },
+      { id: "froid", label: "Refroidissement", type: "sel", def: "oui", si: (p) => p.niveau !== "base", options: [["oui", "Oui : la cuve dans un réfrigérateur ou congélateur détourné"], ["non", "Non : chauffage seul (local plus frais que la consigne)"]] },
+      { id: "air", label: "Deuxième sonde (air du local)", type: "sel", def: "oui", si: (p) => p.niveau !== "base", options: [["oui", "Oui"], ["non", "Non"]] },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"], ["pro", "Pro"]],
+    compare: [
+      ["Carte", "Arduino Nano + écran", "ESP32 (Wi-Fi)", "ESP32 (Wi-Fi)"],
+      ["Régulation", "chauffage seul, consigne aux boutons", "chauffage + froid (compresseur protégé 5 min)", "idem"],
+      ["Consigne", "fixe", "2 phases : ex. 20 °C × 7 jours puis 16 °C", "idem"],
+      ["Suivi", "écran : température, mini / maxi", "page web, courbe 7 jours, alertes téléphone (sonde, hors plage)", "+ bulles par minute, alerte « fermentation terminée ? »"],
+    ],
+    evolution: "Même coffret, mêmes prises. Base → Confort : ESP32 à la place du Nano, deuxième relais pour le froid. Confort → Pro : capteur de bulles collé sur le barboteur.",
+    build(p) {
+      const esp = p.niveau !== "base", pro = p.niveau === "pro", fr0 = esp && p.froid === "oui", air = esp && p.air === "oui";
+      const wCh = p.vol <= 30 ? 25 : p.vol <= 60 ? 60 : 100, chNom = wCh === 25 ? "Tapis chauffant de fermentation 25 W" : wCh === 60 ? "Ceinture chauffante de fermentation 60 W (ou 2 tapis)" : "Thermoplongeur 100 W inox gainé pour cuve (ou 2 ceintures 60 W)";
+      const blocs = [], fils = [], runs = [], extra = [], V = esp ? "3V3" : "+5V", pin = (a, g) => esp ? "GPIO " + g : a;
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "ds", k: "ds18", q: air ? 2 : 1, side: "L", titre: "DS18B20 : doigt de gant dans le moût" + (air ? " + sonde d'air" : ""), pins: [["rouge", V], ["noir", "GND"], ["jaune DATA (4,7 kΩ vers " + (esp ? "3V3" : "5V") + ")", null]] }); fils.push({ a: "ds.jaune DATA (4,7 kΩ vers " + (esp ? "3V3" : "5V") + ")", b: "mcu." + pin("D2", 4), t: "DATA" });
+      blocs.push({ id: "rel", k: fr0 ? "relais4" : "relais1", q: 1, side: "R", titre: "Relais 10 A : " + (fr0 ? "chauffage (IN1) et froid (IN2)" : "chauffage"), pins: [["VCC", "+5V"], ["GND", "GND"], ["IN1 → chauffage", null]].concat(fr0 ? [["IN2 → froid (réfrigérateur)", null]] : []) });
+      fils.push({ a: "rel.IN1 → chauffage", b: "mcu." + pin("D7", 25), t: "ON" }); if (fr0) fils.push({ a: "rel.IN2 → froid (réfrigérateur)", b: "mcu.GPIO 26", t: "ON" });
+      if (!esp) { blocs.push({ id: "ol", k: "oled", side: "R", titre: "Écran OLED", pins: [["VCC", "+5V"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "ol.SDA", b: "mcu.A4", t: "I2C" }, { a: "ol.SCL", b: "mcu.A5", t: "I2C" });
+        blocs.push({ id: "bp", k: "bouton", side: "L", titre: "Bouton consigne +", pins: [["contact 1", null], ["contact 2", "GND"]] }, { id: "bm", k: "bouton", side: "L", titre: "Bouton consigne −", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bp.contact 1", b: "mcu.D3", t: "ON" }, { a: "bm.contact 1", b: "mcu.D4", t: "ON" });
+        blocs.push({ id: "led", k: "led", side: "R", titre: "Voyant chauffe / défaut", pins: [["anode (330 Ω)", null], ["cathode", "GND"]] }); fils.push({ a: "led.anode (330 Ω)", b: "mcu.D13", t: "ON" }); }
+      if (pro) { blocs.push({ id: "bu", k: "fourche", side: "L", titre: "Compteur de bulles (sur le barboteur)", pins: [["VCC", "3V3"], ["GND", "GND"], ["DO", null]] }); fils.push({ a: "bu.DO", b: "mcu.GPIO 27", t: "ON", lab: "interruption" }); }
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      runs.push({ a: "Sonde du moût (doigt de gant)", L: 2, ref: "câble de la sonde DS18B20 (silicone ou PVC)", note: "Sonde au fond d'un doigt de gant inox plongé à mi-hauteur du moût : jamais la sonde nue dans le moût." });
+      runs.push({ a: "Prise « chauffage » (" + wCh + " W)", court: "chauffage", t: "ac", L: 0.3, I: wCh / 230, prot: "disjoncteur 2 A du coffret" });
+      if (fr0) runs.push({ a: "Prise « froid » (réfrigérateur, thermostat au maximum)", court: "froid", t: "ac", L: 0.3, I: 1.5, prot: "disjoncteur du circuit (le compresseur appelle 5 à 8 fois son courant au démarrage)" });
+      extra.push([chNom, 1, wCh === 25 ? 25 : wCh === 60 ? 30 : 45, "matériel de brassage amateur", "boutiques de brassage (Brouwland, Rolling Beers…), Amazon"],
+        ["Doigt de gant inox Ø 8 à 10 mm, 30 cm, passe-bouchon ou presse-étoupe pour le couvercle (+ pâte thermique)", 1, 12, "doigt de gant inox brassage", "boutiques de brassage, Amazon"],
+        ["Prises 16 A 2P+T en saillie (chauffage" + (fr0 ? ", froid" : "") + ") + fiche d'entrée 16 A", fr0 ? 3 : 2, 6, "prise saillie IP55", "Würth, magasins de bricolage"]);
+      if (fr0) extra.push(["Réfrigérateur ou petit congélateur coffre d'occasion (la cuve dedans), thermostat réglé au plus froid", 1, 0, "occasion (Leboncoin)", "occasion"]);
+      let code = esp ? repl(CODE_FERM_ESP, [["#define FROID 1", "#define FROID " + (fr0 ? 1 : 0)], ["#define BULLES 0", "#define BULLES " + (pro ? 1 : 0)]]) : CODE_FERM_BASE;
+      const conception = [
+        "Sonde DS18B20 dans un doigt de gant inox plongé dans le moût : c'est la température du moût qui compte (une fermentation dégage de la chaleur, le moût peut avoir 3 à 5 °C de plus que l'air).",
+        "Chauffage : " + chNom.toLowerCase() + " pour " + p.vol + " L, collé contre la cuve ; il chauffe sous consigne − 0,3 °C et s'arrête à la consigne. Sécurité : sonde absente ou moût au-dessus de 32 °C → tout coupé.",
+        esp ? "Consigne en deux phases (réglables sur la page web) : par exemple 20 °C pendant 7 jours (fermentation tumultueuse), puis 16 °C pour finir et clarifier. Bouton « nouvelle fermentation » pour repartir du jour 0." : "Consigne réglée avec les boutons + / − (par pas de 0,5 °C), gardée en mémoire même après une coupure.",
+        "Repères : moûts de fruits pour eau-de-vie 18 à 22 °C (au-dessus, plus de méthanol et de goûts de solvant), vins de fruits 18 à 20 °C, bière ale 18 à 20 °C, lager 10 à 12 °C (froid nécessaire). Toujours suivre la fiche de la levure."];
+      if (fr0) conception.push("Froid : la cuve dans un réfrigérateur ou congélateur détourné, son propre thermostat au maximum ; c'est la prise « froid » qui le commande. Compresseur protégé : 5 minutes minimum entre un arrêt et un redémarrage (sinon il cale et chauffe). Chaud et froid ne marchent jamais ensemble.");
+      if (esp) conception.push("Page web http://fermentation.local : température, consigne, jour et phase, courbe des 7 derniers jours (moyenne horaire), alertes sur le téléphone (appli ntfy, sujet « fermentation-cave-p4m8 » à changer) : sonde en défaut, température hors plage de plus de 2 °C pendant 1 h.");
+      if (pro) conception.push("Compteur de bulles : un capteur optique collé sur le barboteur compte les bulles ; courbe d'activité sur 7 jours. Quand l'activité est retombée sous 1 bulle/min pendant 12 h après le pic, alerte « fermentation terminée ? » ; la confirmation reste le densimètre (deux mesures identiques à 2 jours d'intervalle).");
+      return { blocs, fils, runs, extra, w12: 0, code, biblio: ["OneWire (Paul Stoffregen)", "DallasTemperature (Miles Burton)"].concat(esp ? [] : ["Adafruit SSD1306 + Adafruit GFX"]), horsTotal: "électronique, chauffage et prises ; la cuve et le réfrigérateur ne sont pas comptés",
+        conception,
+        montage: ["TOUT HORS TENSION. Coffret fermé, presse-étoupes en bas ; prises de sortie sur le coffret ou à côté, loin des éclaboussures.", "Sonde : glisser la DS18B20 au fond du doigt de gant avec un peu de pâte thermique ; résistance 4,7 kΩ entre DATA et " + (esp ? "3V3" : "5V") + ".", "Relais : contact NO en série sur la phase de la prise « chauffage »" + (fr0 ? " et de la prise « froid »" : "") + " ; neutre et terre en direct.", "Chauffage collé contre la cuve (tapis dessous ou ceinture autour), jamais à vide hors de la cuve.", "Régler le convertisseur à 5,1 V avant de brancher la carte, puis téléverser" + (esp ? " (Wi-Fi en haut du programme)" : "") + "."].concat(pro ? ["Compteur de bulles : capteur collé contre le barboteur, à hauteur du ménisque ; régler le potentiomètre du module pour que sa LED s'allume à chaque bulle."] : []),
+        essais: [["Sonde dans un verre d'eau tiède, comparée à un thermomètre", "± 0,5 °C"], ["Consigne 2 °C au-dessus de la température", "chauffage en marche (voyant / page)"], ["Débrancher la sonde", "tout coupé" + (esp ? ", alerte sur le téléphone" : ", « SONDE ABSENTE »")]].concat(fr0 ? [["Consigne 2 °C en dessous", "le froid démarre après au plus 5 min, jamais en même temps que le chauffage"]] : []).concat(pro ? [["Souffler doucement dans le barboteur", "bulles comptées (activité > 0 au bout de 10 min)"]] : []),
+        chaine: (r) => chaineSecteur(r, [[{ t: "Prise « chauffage »\n" + wCh + " W", c: "#8b5a2b" }].concat(fr0 ? [{ t: "Prise « froid »\nréfrigérateur", c: "#8b5a2b" }] : [])]),
+        alertes: ["Montage en 230 V près de liquides : coffret fermé, prises en hauteur, circuit protégé par un différentiel 30 mA.", "La distillation des moûts est réglementée en France : vérifier ses droits (bouilleur de cru) avant de distiller."] };
+    },
+  };
+  const CODE_TOURS = String.raw`// Compte-tours du tour à bois — Atelier Créateur (Oodadou)
+// Un aimant collé sur la poulie (ou le mandrin) passe devant un capteur à effet Hall : un passage par tour.
+// Écran : vitesse réelle (tr/min), diamètre de la pièce (potentiomètre), vitesse périphérique (m/s) et la plage
+// conseillée pour l'opération choisie (bouton) ; bip si la vitesse dépasse le repère pour ce diamètre.
+#include <Wire.h>
+#include <Adafruit_SSD1306.h>
+#define WEB 0                              // 1 = ESP32 : page web, compteur d'heures, vitesse maxi
+#if WEB
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+const char* WIFI_SSID = "NOM_DE_TON_WIFI";
+const char* WIFI_PASS = "MOT_DE_PASSE_WIFI";
+const int PIN_HALL = 27, PIN_POT = 34, PIN_BOUTON = 4, PIN_BUZ = 25;
+const float POT_MAX = 4095.0;
+WebServer web(80); Preferences pref;
+#else
+const int PIN_HALL = 2, PIN_POT = A0, PIN_BOUTON = 3, PIN_BUZ = 8;
+const float POT_MAX = 1023.0;
+#endif
+const float D_MIN = 20, D_MAX = 400;       // diamètre réglable au potentiomètre (mm)
+const int VMAX_TOUR = 3200;                // vitesse maxi de TON tour (notice du fabricant)
+// repères de vitesse périphérique (m/s) : règle d'atelier « tr/min × diamètre en pouces = 6 000 à 9 000 » (8 à 12 m/s)
+const char* OPS[3] = {"Degrossir", "Tourner", "Poncer"};
+const float V_BAS[3] = {3.0, 8.0, 4.0}, V_HAUT[3] = {5.0, 10.0, 6.0};
+volatile unsigned long tPrec = 0, periode = 0;
+int op = 0; float rpm = 0, rpmMax = 0; double secondes = 0;
+Adafruit_SSD1306 ecran(128, 64, &Wire, -1);
+#if WEB
+void IRAM_ATTR impulsion() {
+#else
+void impulsion() {
+#endif
+  unsigned long t = micros(); if (t - tPrec > 4000) { periode = t - tPrec; tPrec = t; }   // anti-rebond (≤ 15 000 tr/min)
+}
+int rpmPour(float d, float v) { return (int)(v * 60000.0 / (3.1416 * d)); }   // d en mm, v en m/s
+#if WEB
+String page() { float d = D_MIN + analogRead(PIN_POT) / POT_MAX * (D_MAX - D_MIN);
+  return "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=2><title>Tour</title><body style='font-family:sans-serif;max-width:480px;margin:auto;padding:10px'><h2>Tour à bois</h2><p style='font-size:40px;margin:0'>" + String((int)rpm) + " tr/min</p><p>Ø " + String((int)d) + " mm · " + String(3.1416 * d * rpm / 60000.0, 1) + " m/s · " + OPS[op] + " : " + String(min(rpmPour(d, V_BAS[op]), VMAX_TOUR)) + " à " + String(min(rpmPour(d, V_HAUT[op]), VMAX_TOUR)) + " tr/min</p><p>Vitesse maxi atteinte : " + String((int)rpmMax) + " tr/min · heures de rotation : " + String(secondes / 3600.0, 1) + " h</p></body>"; }
+#endif
+void setup() {
+  pinMode(PIN_HALL, INPUT_PULLUP); pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_BUZ, OUTPUT);
+  attachInterrupt(digitalPinToInterrupt(PIN_HALL), impulsion, FALLING);
+  ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C); ecran.setTextColor(SSD1306_WHITE);
+#if WEB
+  pref.begin("tour", false); secondes = pref.getDouble("sec", 0); rpmMax = pref.getFloat("max", 0);
+  WiFi.mode(WIFI_STA); WiFi.setHostname("tour"); WiFi.begin(WIFI_SSID, WIFI_PASS); for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  MDNS.begin("tour"); web.on("/", []() { web.send(200, "text/html; charset=utf-8", page()); }); web.begin();
+#endif
+}
+void loop() {
+#if WEB
+  web.handleClient();
+#endif
+  static bool bAv = HIGH; bool b = digitalRead(PIN_BOUTON); if (bAv == HIGH && b == LOW) { op = (op + 1) % 3; delay(30); } bAv = b;
+  static unsigned long tM = 0; if (millis() - tM < 250) return; unsigned long dt = millis() - tM; tM = millis();
+  noInterrupts(); unsigned long per = periode, tp = tPrec; interrupts();
+  rpm = (per && micros() - tp < 2000000UL) ? 60000000.0 / per : 0;   // plus d'impulsion depuis 2 s : arrêt
+  if (rpm > rpmMax) rpmMax = rpm; if (rpm > 30) secondes += dt / 1000.0;
+  float d = D_MIN + analogRead(PIN_POT) / POT_MAX * (D_MAX - D_MIN), v = 3.1416 * d * rpm / 60000.0;
+  int lo = min(rpmPour(d, V_BAS[op]), VMAX_TOUR), hi = min(rpmPour(d, V_HAUT[op]), VMAX_TOUR);
+  bool trop = rpm > hi * 1.1;
+  digitalWrite(PIN_BUZ, trop && (millis() / 200) % 2);
+  ecran.clearDisplay(); ecran.setTextSize(3); ecran.setCursor(0, 0); ecran.print((int)rpm);
+  ecran.setTextSize(1); ecran.setCursor(100, 14); ecran.print("tr/m");
+  ecran.setCursor(0, 28); ecran.print("D "); ecran.print((int)d); ecran.print(" mm  "); ecran.print(v, 1); ecran.print(" m/s");
+  ecran.setCursor(0, 40); ecran.print(OPS[op]); ecran.print(": "); ecran.print(lo); ecran.print("-"); ecran.print(hi);
+  ecran.setCursor(0, 54); ecran.print(trop ? "TROP VITE : RALENTIR" : (rpm < lo && rpm > 30 ? "peut aller plus vite" : "ok"));
+  ecran.display();
+#if WEB
+  static unsigned long tS = 0; if (millis() - tS > 300000UL) { tS = millis(); pref.putDouble("sec", secondes); pref.putFloat("max", rpmMax); }
+#endif
+}
+`;
+  KITS.e_compte_tours = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, écran, vitesse conseillée selon le diamètre, bip"], ["confort", "Confort — ESP32 : + page web, heures de rotation, vitesse maxi atteinte"]] },
+      { id: "vmax", label: "Vitesse maxi de ton tour (notice)", unit: "tr/min", type: "num", def: 3200, min: 500, max: 6000, step: 50 },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"]],
+    compare: [["Carte", "Arduino Nano", "ESP32 (Wi-Fi)"], ["Affichage", "écran : tr/min, Ø, m/s, plage conseillée", "idem + page web sur le téléphone"], ["Mémoire", "—", "heures de rotation (entretien), vitesse maxi atteinte"]],
+    evolution: "Même boîtier, même capteur : l'ESP32 remplace le Nano.",
+    build(p) {
+      const esp = p.niveau === "confort", blocs = [], fils = [], runs = [], extra = [], pin = (a, g) => esp ? "GPIO " + g : a, V = esp ? "3V3" : "+5V";
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: [[esp ? "VIN ← USB 5 V" : "5V ← USB", "+5V"], ["GND", "GND"]].concat(esp ? [["3V3 (sortie)", "3V3"]] : []) });
+      blocs.push({ id: "ha", k: "hall", side: "L", titre: "Capteur Hall face à l'aimant de la poulie", pins: [["VCC", V], ["GND", "GND"], ["S (signal)", null]] }); fils.push({ a: "ha.S (signal)", b: "mcu." + pin("D2", 27), t: "ON", lab: "interruption" });
+      blocs.push({ id: "po", k: "pot", side: "L", titre: "Potentiomètre « diamètre de la pièce »", pins: [["extrémité 1", V], ["curseur", null], ["extrémité 2", "GND"]] }); fils.push({ a: "po.curseur", b: "mcu." + pin("A0", 34), t: "AN" });
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton « opération » (dégrossir / tourner / poncer)", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu." + pin("D3", 4), t: "ON" });
+      blocs.push({ id: "ol", k: "oled", side: "R", titre: "Écran OLED", pins: [["VCC", V], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "ol.SDA", b: "mcu." + pin("A4", 21), t: "I2C" }, { a: "ol.SCL", b: "mcu." + pin("A5", 22), t: "I2C" });
+      blocs.push({ id: "bz", k: "buzzer", side: "R", titre: "Buzzer « trop vite »", pins: [["+", null], ["−", "GND"]] }); fils.push({ a: "bz.+", b: "mcu." + pin("D8", 25), t: "ON" });
+      runs.push({ a: "Capteur Hall (près de la poulie)", L: 1, ref: "câble 3 fils blindé 0,22 mm²", note: "Câble éloigné du câble du moteur ; aimant collé à l'époxy sur la poulie, capteur à 2 à 5 mm, fixé sur une équerre." });
+      extra.push(["Boîtier plastique avec fenêtre pour l'écran + aimant de fixation (sur le banc du tour)", 1, 8, "boîtier ABS 100 × 60 × 25", "RS, Conrad"]);
+      const code = repl(CODE_TOURS, [["#define WEB 0", "#define WEB " + (esp ? 1 : 0)], ["const int VMAX_TOUR = 3200;", "const int VMAX_TOUR = " + Math.round(p.vmax) + ";"]]);
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 100, autonome: USB5, bilanAlim: bilanUSB(esp ? 0.8 : 0.4), blocs, fils, runs, extra, w12: 0, code, biblio: ["Adafruit SSD1306 + Adafruit GFX"], horsTotal: "",
+        conception: ["Mesure : un aimant néodyme collé sur la poulie du moteur ou de la broche passe devant un capteur à effet Hall à chaque tour ; la carte mesure le temps entre deux passages (précis même à basse vitesse). Mesurer sur la poulie de la BROCHE (côté pièce) : sur la poulie moteur il faudrait tenir compte du rapport des poulies.",
+          "Le potentiomètre donne le diamètre de la pièce (20 à 400 mm) : l'écran affiche la vitesse périphérique (m/s) et la plage conseillée pour l'opération choisie au bouton, plafonnée à la vitesse maxi de ton tour (" + Math.round(p.vmax) + " tr/min). Bip si la vitesse dépasse la plage de plus de 10 %.",
+          "Repères (règle d'atelier « tr/min × diamètre en pouces ≈ 6 000 à 9 000 ») : dégrossir une pièce brute, déséquilibrée : 3 à 5 m/s ; tourner une pièce ronde et équilibrée : 8 à 10 m/s ; poncer : 4 à 6 m/s (moins d'échauffement). Ce sont des repères : une pièce fendue, voilée ou mal fixée se tourne plus lentement, toujours démarrer au plus bas.",
+          esp ? "Confort : page web http://tour.local (vitesse en grand sur le téléphone posé à côté), heures de rotation cumulées (graissage, courroie) et vitesse maxi atteinte, gardées en mémoire." : "Alimentation par un bloc USB 5 V : aucun 230 V dans le boîtier, rien n'est branché sur le moteur du tour."],
+        montage: ["Coller l'aimant (époxy) sur la face de la poulie de la broche, à 2 cm du centre au moins ; équilibré, il ne fait pas vibrer.", "Fixer le capteur Hall sur une petite équerre à 2 à 5 mm de l'aimant ; si rien n'est détecté, retourner l'aimant (le A3144 ne réagit qu'à un pôle).", "Câbler selon le schéma, téléverser, régler la vitesse maxi du tour en haut du programme si besoin.", "Étalonner le potentiomètre : mettre un repère gradué (20, 50, 100, 200, 400 mm) autour du bouton."],
+        essais: [["Tourner la broche à la main, lentement", "la LED du module s'allume une fois par tour"], ["Tour à vitesse connue (ou comparé à un tachymètre de téléphone / laser)", "± 1 %"], ["Ø 300 mm, opération « tourner », vitesse haute", "bip « TROP VITE »"]],
+        chaine: () => [[{ t: "Bloc USB 5 V", c: "#f08c00" }, { t: esp ? "ESP32" : "Nano", c: "#1c7ed6" }, { t: "Capteur, écran,\nbuzzer", c: "#1c7ed6" }]],
+        alertes: ["Le compte-tours n'arrête pas le tour : il prévient. Lunettes ou visière, pièce bien fixée, et la vitesse maxi de la notice du tour n'est jamais dépassée."] };
+    },
+  };
+  if (G.ELEC) [["e_fermentation", "Régulateur de fermentation (moûts, vins de fruits, bière)", "Arduino Nano ou ESP32", "Intermédiaire (230 V)", "Garde le moût à la bonne température : sonde dans le moût, chauffage par tapis ou ceinture, froid par un réfrigérateur détourné (compresseur protégé). Confort : consigne en deux phases, courbe sur 7 jours, alertes sur le téléphone ; Pro : compteur de bulles et alerte « fermentation terminée ? ».", CODE_FERM_BASE],
+    ["e_compte_tours", "Compte-tours du tour à bois (vitesse conseillée selon le diamètre)", "Arduino Nano ou ESP32", "Débutant", "Affiche la vitesse réelle du tour (aimant + capteur Hall sur la poulie), la vitesse périphérique de la pièce et la plage conseillée selon son diamètre et l'opération (dégrossir, tourner, poncer) ; bip si c'est trop vite. Confort : page web, heures de rotation, vitesse maxi.", CODE_TOURS]].forEach(([id, titre, carte, niveau, resume, code]) => {
+    if (!G.ELEC.some((x) => x.id === id)) G.ELEC.push({ id, titre, carte, niveau, liens: [], resume, materiel: [["Voir la réalisation clé en main", 1, 0]], cablage: [], biblio: [], code, etapes: [] }); });
+  // =====================================================================================================
+  // Vague « forums » : chatière programmable, lampe solaire à détection, radar pédagogique, boîte aux lettres
+  Object.assign(LIB, {
+    servo: { nom: "Micro-servomoteur à pignons métal MG90S (verrou)", ref: "MG90S (pignons métal, 2,2 kg·cm)", ou: "AZ-Delivery, Gotronic, Amazon", prix: 4, din: 0, ma5: 10 },
+    cdm324: { nom: "Radar Doppler 24 GHz CDM324 + carte amplificatrice (sortie créneaux)", ref: "module CDM324 (IPM-165) + ampli IF « CDM324 amplifier » ou double LM358 + comparateur LM393", ou: "AliExpress, eBay, Amazon", prix: 14, din: 0, ma5: 40 },
+    espcam: { nom: "ESP32-CAM (AI-Thinker, OV2640) + carte microSD 16 Go + programmateur ESP32-CAM-MB", ref: "ESP32-CAM AI-Thinker + ESP32-CAM-MB (USB)", ou: "AZ-Delivery, Gotronic, Amazon", prix: 15, din: 0, ma5: 250 },
+    li18650: { nom: "Accu Li-ion 18650 3 000 mAh protégé + support + chargeur TP4056 USB-C (avec protection)", ref: "18650 protégé (Samsung 30Q, LG MJ1) ; module TP4056 USB-C avec DW01", ou: "Gotronic, AZ-Delivery, magasins", prix: 12, din: 0 },
+    ledProj: { nom: "Projecteur LED 12 V étanche IP65 (blanc chaud)", ref: "projecteur LED 12 V CC 10 W IP65", ou: "magasins solaire, Amazon", prix: 12, din: 0 },
+  });
+
+  const CODE_CHAT_BASE = String.raw`// Chatière programmable — NIVEAU BASE (Arduino Nano) — Atelier Créateur (Oodadou)
+// Une chatière du commerce (battant libre) + deux petits verrous motorisés : l'un empêche d'ENTRER (pion côté
+// intérieur, bloque le battant qui s'ouvre vers l'intérieur), l'autre empêche de SORTIR (pion côté extérieur).
+// Horloge DS3231 : couvre-feu (sortie interdite la nuit, rentrer reste toujours possible).
+// Bouton : change de mode (Auto, Libre, Fermée, Entrée seule, Sortie seule) ; la LED clignote le numéro du mode.
+#include <Wire.h>
+#include <RTClib.h>
+#include <Servo.h>
+#include <EEPROM.h>
+const int PIN_SERVO_ENTREE = 9, PIN_SERVO_SORTIE = 10, PIN_BOUTON = 2, PIN_LED = 13;
+const int ANGLE_OUVERT = 0, ANGLE_FERME = 90;         // à ajuster pour que le pion bloque franchement le battant
+int H_SOIR = 20, M_SOIR = 0, H_MATIN = 7, M_MATIN = 30;   // couvre-feu : sortie interdite de 20 h 00 à 7 h 30
+enum Mode { AUTO, LIBRE, FERMEE, ENTREE_SEULE, SORTIE_SEULE };
+const char* NOMS[5] = {"Auto (couvre-feu)", "Libre", "Fermee", "Entree seule", "Sortie seule"};
+RTC_DS3231 rtc; Servo sE, sS; int mode = AUTO; bool entreeOK = true, sortieOK = true, init0 = false; unsigned long tBouge = 0;
+void verrou(Servo& s, int pin, bool ouvert) { s.attach(pin); s.write(ouvert ? ANGLE_OUVERT : ANGLE_FERME); tBouge = millis(); }
+void applique(bool e, bool s) { if (!init0 || e != entreeOK) verrou(sE, PIN_SERVO_ENTREE, e); if (!init0 || s != sortieOK) verrou(sS, PIN_SERVO_SORTIE, s); entreeOK = e; sortieOK = s; init0 = true; }
+bool couvreFeu(const DateTime& t) { int m = t.hour() * 60 + t.minute(), a = H_SOIR * 60 + M_SOIR, b = H_MATIN * 60 + M_MATIN; return a > b ? (m >= a || m < b) : (m >= a && m < b); }
+void setup() {
+  Serial.begin(115200); pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_LED, OUTPUT);
+  int m = EEPROM.read(0); if (m >= 0 && m <= 4) mode = m;
+  if (!rtc.begin()) Serial.println("Horloge DS3231 absente : mode Libre conseille");
+  if (rtc.lostPower()) rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));   // pile changée : heure du téléversement
+}
+void loop() {
+  static bool bAv = HIGH; bool b = digitalRead(PIN_BOUTON);
+  if (bAv == HIGH && b == LOW) { delay(40); mode = (mode + 1) % 5; EEPROM.write(0, mode); Serial.print("Mode : "); Serial.println(NOMS[mode]);
+    for (int i = 0; i <= mode; i++) { digitalWrite(PIN_LED, HIGH); delay(200); digitalWrite(PIN_LED, LOW); delay(200); } }
+  bAv = b;
+  static unsigned long tM = 0; if (millis() - tM > 1000) { tM = millis(); DateTime t = rtc.now(); bool cf = couvreFeu(t);
+    bool e = mode == LIBRE || mode == ENTREE_SEULE || mode == AUTO, s = mode == LIBRE || mode == SORTIE_SEULE || (mode == AUTO && !cf);
+    applique(e, s); digitalWrite(PIN_LED, (mode == AUTO && cf) || mode == FERMEE); }
+  if (tBouge && millis() - tBouge > 800) { sE.detach(); sS.detach(); tBouge = 0; }   // servos au repos : silence, pas de chauffe
+}
+`;
+  const CODE_CHAT_ESP = String.raw`// Chatière programmable — NIVEAU CONFORT / PRO (ESP32) — Atelier Créateur (Oodadou)
+// Deux verrous motorisés (entrée / sortie), page web http://chatiere.local : mode, couvre-feu, journal des passages,
+// « le chat est dedans / dehors » (deux capteurs optiques voient de quel côté le battant s'ouvre).
+// Pro : lecteur de puce 134,2 kHz (FDX-B) côté extérieur : seuls les chats enregistrés peuvent entrer,
+// notification sur le téléphone à chaque passage.
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <HTTPClient.h>
+#include <time.h>
+#define PUCE 0                                     // 1 = lecteur de puce (niveau Pro)
+const char* WIFI_SSID = "NOM_DE_TON_WIFI";
+const char* WIFI_PASS = "MOT_DE_PASSE_WIFI";
+const char* NTFY_SUJET = "chatiere-maison-w5c3";
+const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
+const int PIN_SERVO_ENTREE = 25, PIN_SERVO_SORTIE = 26, PIN_IN = 32, PIN_OUT = 33, PIN_BOUTON = 4, PIN_LED = 2, PIN_RFID_RX = 16;
+const int US_OUVERT = 1000, US_FERME = 1900;      // impulsions des servos (µs) : à ajuster
+int cfSoir = 20 * 60, cfMatin = 7 * 60 + 30;       // couvre-feu en minutes depuis minuit
+enum Mode { AUTO, LIBRE, FERMEE, ENTREE_SEULE, SORTIE_SEULE };
+const char* NOMS[5] = {"Auto (couvre-feu)", "Libre", "Fermée", "Entrée seule", "Sortie seule"};
+int mode = AUTO; bool entreeOK = true, sortieOK = true, init0 = false, dedans = true; unsigned long tBouge = 0, tIn = 0, tOut = 0;
+String journal[30]; int nj = 0;
+WebServer web(80); Preferences pref;
+#if PUCE
+String puces[4], nomsChats[4]; int nChats = 0; bool apprendre = false; unsigned long tAutorise = 0; String dernierChat = "";
+#endif
+void servo(int pin, int us) { ledcWrite(pin, (uint32_t)us * 16383UL / 20000UL); tBouge = millis(); }
+void applique(bool e, bool s) { if (!init0 || e != entreeOK) servo(PIN_SERVO_ENTREE, e ? US_OUVERT : US_FERME); if (!init0 || s != sortieOK) servo(PIN_SERVO_SORTIE, s ? US_OUVERT : US_FERME); entreeOK = e; sortieOK = s; init0 = true; }
+String heure() { struct tm t; if (!getLocalTime(&t, 10)) return "--:--"; char b[16]; snprintf(b, sizeof(b), "%02d/%02d %02d:%02d", t.tm_mday, t.tm_mon + 1, t.tm_hour, t.tm_min); return String(b); }
+void ntfy(const String& ti, const String& m) { if (WiFi.status() != WL_CONNECTED) return; HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end(); }
+void note(const String& s) { for (int i = 29; i > 0; i--) journal[i] = journal[i - 1]; journal[0] = heure() + " — " + s; if (nj < 30) nj++; }
+bool couvreFeu() { struct tm t; if (!getLocalTime(&t, 10)) return false; int m = t.tm_hour * 60 + t.tm_min; return cfSoir > cfMatin ? (m >= cfSoir || m < cfMatin) : (m >= cfSoir && m < cfMatin); }
+#if PUCE
+String lirePuce() {   // trame du lecteur WL-134 : 0x02 + numéro (ASCII) + 0x03
+  static char b[34]; static int n = 0;
+  while (Serial2.available()) { char c = Serial2.read(); if (c == 0x02) n = 0; else if (c == 0x03) { if (n >= 26) { b[n] = 0; String s = String(b).substring(0, 14); n = 0; return s; } n = 0; } else if (n < 33) b[n++] = c; }
+  return "";
+}
+#endif
+String page() {
+  String s = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Chatière</title><body style='font-family:sans-serif;max-width:520px;margin:auto;padding:10px'><h2>Chatière</h2>";
+  s += "<p style='font-size:20px'>Le chat est <b>" + String(dedans ? "DEDANS" : "DEHORS") + "</b></p><p>Entrée : <b>" + String(entreeOK ? "ouverte" : "fermée") + "</b> · Sortie : <b>" + String(sortieOK ? "ouverte" : "fermée") + "</b>" + (mode == AUTO && couvreFeu() ? " (couvre-feu)" : "") + "</p><p>";
+  for (int i = 0; i < 5; i++) s += "<a href=/mode?m=" + String(i) + " style='display:inline-block;margin:3px;padding:8px;border:1px solid #888;border-radius:6px;" + (i == mode ? "background:#cde" : "") + "'>" + NOMS[i] + "</a>";
+  s += "</p><form action=/cf><p>Couvre-feu : sortie interdite de <input name=s type=time value=" + String(cfSoir / 600) + String((cfSoir / 60) % 10) + ":" + String((cfSoir % 60) / 10) + String(cfSoir % 10) + "> à <input name=m type=time value=" + String(cfMatin / 600) + String((cfMatin / 60) % 10) + ":" + String((cfMatin % 60) / 10) + String(cfMatin % 10) + "> <button>OK</button></p></form>";
+#if PUCE
+  s += "<h3>Chats autorisés à entrer</h3><ul>"; for (int i = 0; i < nChats; i++) s += "<li>" + nomsChats[i] + " (" + puces[i] + ") <a href=/oublier?i=" + String(i) + ">retirer</a></li>"; s += "</ul>";
+  s += apprendre ? "<p><b>Présente le chat devant le lecteur…</b></p>" : "<form action=/apprendre><input name=n placeholder='nom du chat'> <button>Enregistrer sa puce</button></form>";
+#endif
+  s += "<h3>Passages</h3><ul>"; for (int i = 0; i < nj; i++) s += "<li>" + journal[i] + "</li>"; return s + "</ul></body>";
+}
+void retour() { web.sendHeader("Location", "/"); web.send(303); }
+int hm(const String& v) { return v.length() >= 5 ? v.substring(0, 2).toInt() * 60 + v.substring(3, 5).toInt() : -1; }
+void setup() {
+  Serial.begin(115200); pinMode(PIN_IN, INPUT_PULLUP); pinMode(PIN_OUT, INPUT_PULLUP); pinMode(PIN_BOUTON, INPUT_PULLUP); pinMode(PIN_LED, OUTPUT);
+  ledcAttach(PIN_SERVO_ENTREE, 50, 14); ledcAttach(PIN_SERVO_SORTIE, 50, 14);
+  pref.begin("chat", false); mode = pref.getInt("mode", AUTO); cfSoir = pref.getInt("cfs", cfSoir); cfMatin = pref.getInt("cfm", cfMatin); dedans = pref.getBool("dedans", true);
+#if PUCE
+  Serial2.begin(9600, SERIAL_8N1, PIN_RFID_RX, -1); nChats = pref.getInt("n", 0); for (int i = 0; i < nChats; i++) { puces[i] = pref.getString(("p" + String(i)).c_str(), ""); nomsChats[i] = pref.getString(("c" + String(i)).c_str(), "chat"); }
+#endif
+  WiFi.mode(WIFI_STA); WiFi.setHostname("chatiere"); WiFi.begin(WIFI_SSID, WIFI_PASS); for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) { WiFi.mode(WIFI_AP_STA); WiFi.softAP("Chatiere", "minou1234"); WiFi.begin(WIFI_SSID, WIFI_PASS); }
+  MDNS.begin("chatiere"); configTzTime(TZ_INFO, "pool.ntp.org");
+  web.on("/", []() { web.send(200, "text/html; charset=utf-8", page()); });
+  web.on("/mode", []() { int m = web.arg("m").toInt(); if (m >= 0 && m <= 4) { mode = m; pref.putInt("mode", mode); note("mode : " + String(NOMS[mode])); } retour(); });
+  web.on("/cf", []() { int a = hm(web.arg("s")), b = hm(web.arg("m")); if (a >= 0 && b >= 0) { cfSoir = a; cfMatin = b; pref.putInt("cfs", a); pref.putInt("cfm", b); } retour(); });
+#if PUCE
+  web.on("/apprendre", []() { apprendre = true; dernierChat = web.arg("n"); if (dernierChat == "") dernierChat = "chat"; retour(); });
+  web.on("/oublier", []() { int i = web.arg("i").toInt(); if (i >= 0 && i < nChats) { for (int k = i; k < nChats - 1; k++) { puces[k] = puces[k + 1]; nomsChats[k] = nomsChats[k + 1]; } nChats--; pref.putInt("n", nChats); for (int k = 0; k < nChats; k++) { pref.putString(("p" + String(k)).c_str(), puces[k]); pref.putString(("c" + String(k)).c_str(), nomsChats[k]); } } retour(); });
+#endif
+  web.begin();
+}
+void loop() {
+  web.handleClient(); unsigned long t = millis();
+  static bool bAv = HIGH; bool b = digitalRead(PIN_BOUTON); if (bAv == HIGH && b == LOW) { delay(40); mode = (mode + 1) % 5; pref.putInt("mode", mode); note("mode : " + String(NOMS[mode])); } bAv = b;
+  bool cf = mode == AUTO && couvreFeu();
+  bool e = mode == LIBRE || mode == ENTREE_SEULE || mode == AUTO, s = mode == LIBRE || mode == SORTIE_SEULE || (mode == AUTO && !cf);
+#if PUCE
+  String p = lirePuce();
+  if (p.length()) {
+    if (apprendre && nChats < 4) { puces[nChats] = p; nomsChats[nChats] = dernierChat; nChats++; pref.putInt("n", nChats); pref.putString(("p" + String(nChats - 1)).c_str(), p); pref.putString(("c" + String(nChats - 1)).c_str(), dernierChat); apprendre = false; note("puce enregistrée : " + dernierChat); }
+    else { int k = -1; for (int i = 0; i < nChats; i++) if (puces[i] == p) k = i; if (k >= 0) { tAutorise = t; dernierChat = nomsChats[k]; } else note("chat inconnu refusé (" + p + ")"); }
+  }
+  e = e && tAutorise && t - tAutorise < 8000;           // entrée ouverte 8 s pour un chat reconnu
+#endif
+  applique(e, s);
+  if (tBouge && t - tBouge > 800) { ledcWrite(PIN_SERVO_ENTREE, 0); ledcWrite(PIN_SERVO_SORTIE, 0); tBouge = 0; }
+  // sens du passage : le capteur intérieur voit le battant s'ouvrir vers l'intérieur (entrée), l'extérieur l'inverse
+  if (digitalRead(PIN_IN) == LOW && t - tIn > 3000) { tIn = t; dedans = true; pref.putBool("dedans", true);
+#if PUCE
+    note(dernierChat + " est rentré"); ntfy("Chatiere", dernierChat + " est rentre.");
+#else
+    note("entrée");
+#endif
+  }
+  if (digitalRead(PIN_OUT) == LOW && t - tOut > 3000) { tOut = t; dedans = false; pref.putBool("dedans", false); note("sortie");
+#if PUCE
+    ntfy("Chatiere", "Un chat est sorti.");
+#endif
+  }
+  digitalWrite(PIN_LED, cf || mode == FERMEE);
+}
+`;
+  KITS.e_chatiere = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "confort", options: [["base", "Base — Nano + horloge : couvre-feu, 5 modes au bouton"], ["confort", "Confort — ESP32 : page web, journal, chat dedans / dehors"], ["pro", "Pro — + lecteur de puce : seuls tes chats entrent, notification"]] },
+      { id: "pose", label: "Pose", type: "sel", def: "porte", options: [["porte", "Dans une porte (bois ou PVC, 35 à 50 mm)"], ["mur", "Dans un mur (tunnel)"], ["vitre", "Dans une vitre (chatière pour verre, par un vitrier)"]] },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"], ["pro", "Pro"]],
+    compare: [
+      ["Carte", "Arduino Nano + horloge DS3231", "ESP32 (Wi-Fi, heure Internet)", "ESP32"],
+      ["Modes", "Auto (couvre-feu), Libre, Fermée, Entrée seule, Sortie seule — au bouton", "idem, sur le téléphone ; horaires du couvre-feu réglables", "idem"],
+      ["Qui entre", "tous les chats (et le voisin)", "tous les chats", "seulement les chats dont la puce est enregistrée (4 maxi)"],
+      ["Suivi", "voyant", "journal des passages, « dedans / dehors »", "+ nom du chat, notification sur le téléphone"],
+    ],
+    evolution: "Même chatière, mêmes verrous. Base → Confort : ESP32 à la place du Nano + deux capteurs de battant. Confort → Pro : lecteur de puce et sa bobine autour du tunnel extérieur.",
+    build(p) {
+      const esp = p.niveau !== "base", pro = p.niveau === "pro", blocs = [], fils = [], runs = [], extra = [], pin = (a, g) => esp ? "GPIO " + g : a, V = esp ? "3V3" : "+5V";
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: [[esp ? "VIN (5 V)" : "5V", "+5V"], ["GND", "GND"]].concat(esp ? [["3V3 (sortie)", "3V3"]] : []) });
+      blocs.push({ id: "se", k: "servo", side: "R", titre: "Verrou « entrée » (pion côté intérieur)", pins: [["signal", null], ["+5V", "+5V"], ["GND", "GND"]] }, { id: "ss", k: "servo", side: "R", titre: "Verrou « sortie » (pion côté extérieur)", pins: [["signal", null], ["+5V", "+5V"], ["GND", "GND"]] });
+      fils.push({ a: "se.signal", b: "mcu." + pin("D9", 25), t: "PWM" }, { a: "ss.signal", b: "mcu." + pin("D10", 26), t: "PWM" });
+      if (!esp) { blocs.push({ id: "rtc", k: "rtc", side: "L", titre: "Horloge DS3231", pins: [["VCC", "+5V"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "rtc.SDA", b: "mcu.A4", t: "I2C" }, { a: "rtc.SCL", b: "mcu.A5", t: "I2C" }); }
+      else { blocs.push({ id: "ci", k: "fourche", side: "L", titre: "Capteur de battant intérieur (entrée)", pins: [["VCC", "3V3"], ["GND", "GND"], ["DO", null]] }, { id: "co", k: "fourche", side: "L", titre: "Capteur de battant extérieur (sortie)", pins: [["VCC", "3V3"], ["GND", "GND"], ["DO", null]] }); fils.push({ a: "ci.DO", b: "mcu.GPIO 32", t: "ON" }, { a: "co.DO", b: "mcu.GPIO 33", t: "ON" }); }
+      if (pro) { blocs.push({ id: "rf", k: "fdxb", side: "L", titre: "Lecteur de puce FDX-B (bobine autour du tunnel extérieur)", pins: [["+5V", "+5V"], ["GND", "GND"], ["TX → RX2", null]] }); fils.push({ a: "rf.TX → RX2", b: "mcu.GPIO 16", t: "DATA", lab: "9600 bauds" }); }
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton « mode »", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu." + pin("D2", 4), t: "ON" });
+      if (!esp) { blocs.push({ id: "led", k: "led", side: "R", titre: "Voyant (couvre-feu / fermée)", pins: [["anode (330 Ω)", null], ["cathode", "GND"]] }); fils.push({ a: "led.anode (330 Ω)", b: "mcu.D13", t: "ON" }); }
+      runs.push({ a: "Boîtier → verrous et capteurs (sur la chatière)", L: 0.8, ref: "câble 6 × 0,22 mm² (servos + capteurs)", note: "Le boîtier se fixe sur le mur à côté, à l'intérieur ; câble plaqué et protégé des griffes (goulotte)." });
+      extra.push(["Chatière du commerce à battant libre (4 positions manuelles), adaptée à l'épaisseur", 1, 25, p.pose === "vitre" ? "chatière pour vitre (PetSafe, Cat Mate) posée par un vitrier" : p.pose === "mur" ? "chatière + tunnel d'extension pour mur" : "chatière 4 positions (Staywell / PetSafe 300 ou Cat Mate 309)", "animaleries, magasins de bricolage, Amazon"],
+        ["Pions de verrou : 2 tiges inox Ø 3 mm + 2 guides (fiche impression 3D « Guide de verrou pour chatière », ou tube laiton), colle époxy", 1, 4, "tige inox 3 mm, tube laiton 4 × 0,5", "magasins de bricolage, modélisme"],
+        ["Boîtier intérieur 100 × 70 × 40 mm + presse-étoupe", 1, 7, "boîtier ABS", "RS, Conrad"]);
+      const code = esp ? repl(CODE_CHAT_ESP, [["#define PUCE 0", "#define PUCE " + (pro ? 1 : 0)]]) : CODE_CHAT_BASE;
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 110, autonome: ["Bloc secteur USB 5 V 2 A (servos compris)", 10, "chargeur 5 V 2 A", "magasins"], bilanAlim: ["Alimentation 5 V 2 A : la carte (" + (esp ? "≈ 0,5 W" : "≈ 0,2 W") + ") et les servos (pointe de 1 A pendant le mouvement, coupés au repos).", "Pas de pile : une chatière qui reste bloquée faute de courant serait un piège. Coupure de courant = verrous dans leur dernière position : laisser le mode « Libre » si on part longtemps."], blocs, fils, runs, extra, w12: 0, code, biblio: esp ? [] : ["RTClib (Adafruit)", "Servo (Arduino)"], horsTotal: "",
+        conception: ["Principe : une chatière du commerce à battant libre, et deux petits servomoteurs qui poussent chacun un pion devant le bas du battant. Pion côté intérieur : le battant ne peut plus s'ouvrir vers l'intérieur → ENTRÉE bloquée. Pion côté extérieur : SORTIE bloquée. Les quatre combinaisons donnent les modes Libre, Fermée, Entrée seule, Sortie seule.",
+          "Mode Auto : couvre-feu (par défaut sortie interdite de 20 h 00 à 7 h 30), l'entrée reste toujours possible : un chat dehors à la tombée de la nuit peut rentrer, il ne ressortira que le matin.",
+          esp ? "Deux capteurs optiques (TCRT5000) collés de chaque côté du cadre voient de quel côté le battant s'ouvre : l'ESP32 sait si le chat est entré ou sorti, tient un journal des 30 derniers passages et affiche « dedans / dehors » sur la page web http://chatiere.local." : "L'horloge DS3231 à pile garde l'heure même sans courant ; le mode choisi au bouton est gardé en mémoire.",
+          pro ? "Lecteur de puce 134,2 kHz (norme des puces d'identification FDX-B) : sa bobine entoure le tunnel côté extérieur. Entrée verrouillée par défaut ; elle s'ouvre 8 s quand une puce enregistrée passe (4 chats maxi, enregistrés depuis la page web). Le chat du voisin reste dehors. Notification sur le téléphone (appli ntfy) à chaque passage." : "",
+          "Servos mis au repos après chaque mouvement : pas de bourdonnement qui effraie le chat, pas de chauffe."].filter(Boolean),
+        montage: ["Poser la chatière selon sa notice (gabarit de découpe), battant libre.", "Coller (époxy) un guide de chaque côté du cadre, sous le battant ; y glisser les pions inox. Le palonnier du servo pousse le pion par une biellette (corde à piano 1 mm).", "Régler ANGLE_OUVERT / ANGLE_FERME (ou US_OUVERT / US_FERME) : pion bien sorti devant le battant en « fermé », complètement rentré en « ouvert ».", esp ? "Capteurs de battant : TCRT5000 collés en haut du cadre, de chaque côté, face au battant ; régler leur potentiomètre pour que la LED s'allume quand le battant s'écarte de 2 cm." : "Régler l'heure : elle est prise au téléversement si la pile de l'horloge est neuve.", "Câbler, téléverser" + (esp ? " (Wi-Fi en haut du programme)" : "") + ", essayer chaque mode à la main avant de laisser le chat."].concat(pro ? ["Bobine du lecteur : enroulée autour du tunnel extérieur (ou collée sur le cadre), à 10 cm au plus du passage du cou du chat ; enregistrer chaque chat (page web › « Enregistrer sa puce », puis le faire passer)."] : []),
+        essais: [["Mode Fermée", "le battant ne s'ouvre dans aucun sens"], ["Mode Entrée seule", "on pousse de l'extérieur : ça s'ouvre ; de l'intérieur : bloqué"], ["Couvre-feu (régler l'heure de début 2 min plus tard)", "la sortie se verrouille à l'heure"]].concat(esp ? [["Pousser le battant de l'extérieur", "« entrée » dans le journal, « DEDANS »"]] : []).concat(pro ? [["Faire passer un chat non enregistré (ou une puce inconnue)", "entrée refusée, « chat inconnu » dans le journal"]] : []),
+        chaine: () => [[{ t: "Bloc USB 5 V 2 A", c: "#f08c00" }, { t: esp ? "ESP32" : "Nano + horloge", c: "#1c7ed6" }, { t: "2 servos (verrous)\n" + (esp ? "+ capteurs" : ""), c: "#1c7ed6" }]],
+        alertes: ["Toujours vérifier que le chat peut rentrer : le mode Auto laisse l'entrée ouverte ; ne laisser « Fermée » ou « Sortie seule » que quand le chat est à l'intérieur.", "En cas de départ, de panne ou de coupure prolongée : mode « Libre » (ou chatière en position manuelle ouverte)."] };
+    },
+  };
+
+  const CODE_LAMPE = String.raw`// Lampe d'extérieur solaire à détection — Atelier Créateur (Oodadou)
+// Panneau + régulateur + batterie 12 V. La nuit (photorésistance), veilleuse faible pendant quelques heures,
+// pleine puissance au passage (détecteur PIR), puis retour en douceur. Économie quand la batterie baisse.
+#define WEB 0                                      // 1 = ESP32 : page web, passages de la nuit, notification
+#if WEB
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <HTTPClient.h>
+const char* WIFI_SSID = "NOM_DE_TON_WIFI";
+const char* WIFI_PASS = "MOT_DE_PASSE_WIFI";
+const char* NTFY_SUJET = "lampe-jardin-b2n6";
+bool NOTIF_PASSAGE = false;                        // true : notification à chaque passage la nuit
+const int PIN_PIR = 27, PIN_LDR = 34, PIN_VBAT = 35, PIN_LED = 25;
+const float VBAT_K = (100.0 + 22.0) / 22.0;        // pont 100 k / 22 k
+WebServer web(80);
+#else
+const int PIN_PIR = 2, PIN_LDR = A1, PIN_VBAT = A0, PIN_LED = 9;
+const float VBAT_K = (100.0 + 6.8) / 6.8;          // pont 100 k / 6,8 k, référence interne 1,1 V
+#endif
+float CAL = 1.000;                                 // à ajuster : tension multimètre / tension affichée
+int SEUIL_NUIT = 300, SEUIL_JOUR = 450;            // lecture de la photorésistance (0 à 1023 ; ESP32 : divisé par 4)
+unsigned long DUREE_MS = 60000;                    // pleine puissance 1 min après le dernier mouvement
+int VEILLE_PC = 10, VEILLE_H = 4;                  // veilleuse à 10 % pendant 4 h après la tombée de la nuit (0 = pas de veilleuse)
+float V_ECO = 12.2, V_COUPE = 11.8, V_REPRISE = 12.6;   // batterie plomb AGM (LiFePO4 : 12,8 / 12,0 / 13,0)
+bool nuit = false, coupe = false; unsigned long tNuit = 0, tMouv = 0; int niveau = 0, passages = 0; float vbat = 12.6;
+void sortie(int pc) {   // 0 à 100 %
+#if WEB
+  ledcWrite(PIN_LED, pc * 255 / 100);
+#else
+  analogWrite(PIN_LED, pc * 255 / 100);
+#endif
+}
+float lireV() { long s = 0; for (int i = 0; i < 16; i++) s += analogRead(PIN_VBAT);
+#if WEB
+  return analogReadMilliVolts(PIN_VBAT) / 1000.0 * VBAT_K * CAL;
+#else
+  return s / 16.0 * 1.1 / 1023.0 * VBAT_K * CAL;
+#endif
+}
+#if WEB
+void ntfy(const String& ti, const String& m) { if (WiFi.status() != WL_CONNECTED) return; HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end(); }
+#endif
+void setup() {
+  Serial.begin(115200); pinMode(PIN_PIR, INPUT);
+#if WEB
+  ledcAttach(PIN_LED, 1000, 8); analogSetAttenuation(ADC_11db);
+  WiFi.mode(WIFI_STA); WiFi.setHostname("lampe"); WiFi.begin(WIFI_SSID, WIFI_PASS); for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  WiFi.setSleep(true); MDNS.begin("lampe");
+  web.on("/", []() { web.send(200, "text/html; charset=utf-8", "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=10><body style='font-family:sans-serif;padding:10px'><h2>Lampe du jardin</h2><p>" + String(nuit ? "Nuit" : "Jour") + " · lumière " + String(niveau) + " %</p><p>Batterie : <b>" + String(vbat, 2) + " V</b>" + String(coupe ? " (coupée : batterie faible)" : vbat < V_ECO ? " (économie)" : "") + "</p><p>Passages cette nuit : <b>" + String(passages) + "</b></p><p><a href=/notif>" + String(NOTIF_PASSAGE ? "Couper" : "Activer") + " la notification de passage</a></p></body>"); });
+  web.on("/notif", []() { NOTIF_PASSAGE = !NOTIF_PASSAGE; web.sendHeader("Location", "/"); web.send(303); });
+  web.begin();
+#else
+  pinMode(PIN_LED, OUTPUT); analogReference(INTERNAL);
+#endif
+}
+void loop() {
+#if WEB
+  web.handleClient(); int ldr = analogRead(PIN_LDR) / 4;
+#else
+  int ldr = analogRead(PIN_LDR);
+#endif
+  unsigned long t = millis();
+  static unsigned long tC = 0, tSombre = 0, tClair = 0;
+  if (t - tC > 2000) { tC = t; vbat = lireV();
+    if (!coupe && vbat < V_COUPE) coupe = true; if (coupe && vbat > V_REPRISE) coupe = false;
+    if (ldr < SEUIL_NUIT) { tClair = 0; if (!tSombre) tSombre = t; if (!nuit && t - tSombre > 120000UL) { nuit = true; tNuit = t; passages = 0; } }      // 2 min de nuit confirmée
+    else if (ldr > SEUIL_JOUR) { tSombre = 0; if (!tClair) tClair = t; if (nuit && t - tClair > 120000UL) nuit = false; } }
+  if (digitalRead(PIN_PIR) == HIGH) { if (nuit && t - tMouv > DUREE_MS) { passages++;
+#if WEB
+      if (NOTIF_PASSAGE) ntfy("Passage dans le jardin", "Mouvement detecte a la lampe.");
+#endif
+    } tMouv = t; }
+  int cible = 0;
+  if (nuit && !coupe) { bool mouv = tMouv && t - tMouv < DUREE_MS; int maxi = vbat < V_ECO ? 50 : 100;
+    cible = mouv ? maxi : (vbat >= V_ECO && t - tNuit < (unsigned long)VEILLE_H * 3600000UL ? VEILLE_PC : 0); }
+  static unsigned long tF = 0; if (t - tF > 15) { tF = t; if (niveau < cible) niveau = min(cible, niveau + (cible - niveau > 20 ? 5 : 1)); else if (niveau > cible) niveau--; sortie(niveau); }   // allumage rapide, extinction douce
+}
+`;
+  KITS.e_lampe_solaire = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano : crépusculaire, détection, veilleuse, protection batterie"], ["confort", "Confort — ESP32 : + page web, passages de la nuit, notification"]] },
+      { id: "wLed", label: "Puissance du projecteur", unit: "W", type: "num", def: 10, min: 3, max: 30 },
+      { id: "pass", label: "Passages par nuit (estimation)", type: "num", def: 10, min: 1, max: 60 },
+      { id: "veille", label: "Veilleuse en début de nuit", unit: "%", type: "num", def: 10, min: 0, max: 30 },
+      { id: "auto", label: "Jours d'autonomie sans soleil", type: "num", def: 3, min: 1, max: 7 },
+      { id: "bat", label: "Batterie", type: "sel", def: "agm", options: [["agm", "Plomb AGM 12 V (supporte le gel)"], ["lfp", "LiFePO4 12 V (plus légère, ne pas charger sous 0 °C)"]] },
+      { id: "dL", label: "Câble boîtier → projecteur et détecteur", unit: "m", type: "num", def: 3, min: 0.5, max: 15, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"]],
+    compare: [["Carte", "Arduino Nano", "ESP32 basse consommation"], ["Lumière", "veilleuse en début de nuit, pleine puissance au passage, extinction douce", "idem"], ["Batterie", "économie (50 %) puis coupure si elle faiblit", "idem + tension sur la page web"], ["Suivi", "—", "page web, nombre de passages, notification de passage (option)"]],
+    evolution: "Même boîtier, mêmes capteurs : l'ESP32 remplace le Nano (consommation un peu plus forte, batterie calculée en conséquence).",
+    build(p) {
+      const esp = p.niveau === "confort", lfp = p.bat === "lfp", blocs = [], fils = [], runs = [], extra = [];
+      const whLed = p.wLed * (p.pass * 1 / 60) + p.wLed * p.veille / 100 * 4, whElec = (esp ? 0.35 : 0.15) * 24, wh = whLed + whElec;
+      const ah = wh * p.auto / 12 / (lfp ? 0.8 : 0.5), ahStd = [7, 9, 12, 18, 26, 40, 55].find((x) => x >= ah) || 70, wc = wh / (1.0 * 0.65), wcStd = [10, 20, 30, 50, 80, 100].find((x) => x >= wc) || 120;
+      blocs.push({ id: "mcu", k: esp ? "esp32lp" : "nano", side: "M", titre: esp ? "ESP32 basse consommation" : "Arduino Nano", pins: [["5V / VIN", "+5V"], ["GND", "GND"]].concat(esp ? [["3V3 (sortie)", "3V3"]] : []) });
+      blocs.push({ id: "pir", k: "pir", side: "L", titre: "Détecteur PIR (sous le projecteur)", pins: [["VCC", "+5V"], ["GND", "GND"], ["OUT", null]] }); fils.push({ a: "pir.OUT", b: "mcu." + (esp ? "GPIO 27" : "D2"), t: "ON", lab: esp ? "sortie 3,3 V" : "" });
+      blocs.push({ id: "ldr", k: "ldr", side: "L", titre: "Photorésistance (crépusculaire, 10 kΩ vers GND)", pins: [["patte 1", esp ? "3V3" : "+5V"], ["patte 2", null]] }); fils.push({ a: "ldr.patte 2", b: "mcu." + (esp ? "GPIO 34" : "A1"), t: "AN" });
+      blocs.push({ id: "vb", titre: "Pont 100 kΩ / " + (esp ? "22" : "6,8") + " kΩ + 100 nF (tension batterie)", side: "L", pins: [["haut ← + batterie (fusible 1 A)", null], ["bas", "GND"]] }); fils.push({ a: "vb.haut ← + batterie (fusible 1 A)", b: "mcu." + (esp ? "GPIO 35" : "A0"), t: "AN" });
+      blocs.push({ id: "mos", k: "mosfet", side: "R", titre: "MOSFET → projecteur (variation PWM)", pins: [["SIG", null], ["GND (commande)", "GND"], ["V+ ← sortie charge du régulateur", "+12V"], ["OUT → projecteur", null]] }); fils.push({ a: "mos.SIG", b: "mcu." + (esp ? "GPIO 25" : "D9"), t: "PWM" });
+      blocs.push({ id: "prj", k: "ledProj", titre: "Projecteur LED 12 V " + p.wLed + " W" });
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      extra.push(["Panneau solaire " + wcStd + " Wc 12 V + support incliné (60° l'hiver)", 1, Math.round(15 + wcStd * 0.9), "panneau monocristallin " + wcStd + " W", "magasins solaire, Amazon"], [lfp ? "Batterie LiFePO4 12 V " + ahStd + " Ah avec BMS" : "Batterie AGM 12 V " + ahStd + " Ah", 1, Math.round((lfp ? 6 : 3) * ahStd + 10), lfp ? "LiFePO4 12,8 V " + ahStd + " Ah" : "AGM 12 V " + ahStd + " Ah", "magasins solaire, centres auto"], ["Boîtier étanche IP65 pour batterie + électronique (aéré en bas), presse-étoupes, porte-fusibles", 1, 25, "coffret IP65 250 × 200 × 120", "Würth, magasins de bricolage"], ["Câble extérieur 2 × 1,5 mm² (projecteur) + câble 3 × 0,5 mm² (détecteur, photorésistance), " + p.dL + " m chacun, + fusible 2 A en ligne", 1, Math.round(4 + p.dL * 1.5), "H07RN-F 2 × 1,5 ; câble souple 3 × 0,5", "magasins de bricolage"]);
+      runs.push({ a: "Projecteur", court: "projecteur", t: "dc", L: p.dL, I: p.wLed / 12, U: 12, ext: true }, { a: "Détecteur et photorésistance", court: "capteurs", t: "sig", L: p.dL });
+      let code = repl(CODE_LAMPE, [["#define WEB 0", "#define WEB " + (esp ? 1 : 0)], ["int VEILLE_PC = 10, VEILLE_H = 4;", "int VEILLE_PC = " + Math.round(p.veille) + ", VEILLE_H = 4;"]]);
+      if (lfp) code = repl(code, [["float V_ECO = 12.2, V_COUPE = 11.8, V_REPRISE = 12.6;", "float V_ECO = 12.8, V_COUPE = 12.0, V_REPRISE = 13.0;"]]);
+      return { boitier: "meuble", lieu: "dans le boîtier étanche, avec la batterie", plaqueL: 110, autonome: ["Régulateur solaire PWM 10 A avec sortie « charge » et coupure basse tension", 15, "régulateur PWM 10 A 12 V (Victron BlueSolar PWM 12/10 ou équivalent)", "magasins solaire"], bilanAlim: ["Tout en 12 V depuis la sortie « charge » du régulateur ; convertisseur 12 V → 5 V pour la carte. Aucun 230 V."], blocs, fils, runs, extra, w12: 0, code, biblio: [], horsTotal: "",
+        conception: ["Énergie par nuit : projecteur " + p.wLed + " W × " + p.pass + " passages d'1 min" + (p.veille ? " + veilleuse " + p.veille + " % pendant 4 h" : "") + " ≈ " + fr(whLed, 1) + " Wh, électronique ≈ " + fr(whElec, 1) + " Wh (" + (esp ? "ESP32 en veille Wi-Fi" : "Nano") + ") → " + fr(wh, 1) + " Wh par jour.",
+          "Batterie " + (lfp ? "LiFePO4" : "AGM") + " " + ahStd + " Ah pour " + p.auto + " jours sans soleil (décharge limitée à " + (lfp ? "80" : "50") + " %) ; panneau " + wcStd + " Wc calculé pour décembre (≈ 1 h de plein soleil équivalent par jour), incliné à 60° plein sud.",
+          "Nuit détectée par la photorésistance (confirmée 2 min, pas de clignotement au passage d'une voiture) ; au mouvement : pleine puissance en 0,2 s, 1 min après le dernier mouvement, puis extinction douce. Veilleuse " + (p.veille ? p.veille + " % les 4 premières heures" : "désactivée") + ".",
+          "Batterie protégée deux fois : le programme passe à 50 % puis coupe (" + (lfp ? "12,8 / 12,0" : "12,2 / 11,8") + " V), et la sortie « charge » du régulateur coupe aussi tout sous sa propre tension basse.",
+          esp ? "Page web http://lampe.local : jour / nuit, lumière, tension batterie, passages de la nuit ; notification de passage sur le téléphone (appli ntfy) activable. Le Wi-Fi doit porter jusqu'au jardin." : "Rien à régler sur le téléphone : tout est dans le programme (seuils, durée, veilleuse)."],
+        montage: ["Panneau plein sud, incliné à 60°, sans ombre de 10 h à 14 h en hiver.", "Régulateur : TOUJOURS brancher la batterie avant le panneau ; l'électronique et le projecteur sur la sortie « charge » du régulateur.", "Photorésistance à l'abri de la lumière du projecteur (sinon il s'éteint lui-même) : dans un petit tube orienté vers le ciel nord.", "Détecteur PIR sous le projecteur, orienté vers le passage, à 2 m de haut ; régler son potentiomètre de temps au minimum (le programme gère la durée).", "Régler le convertisseur à 5,1 V, téléverser, ajuster CAL (tension au multimètre) puis SEUIL_NUIT à la tombée du jour."],
+        essais: [["Tension affichée / multimètre", "écart < 0,05 V après CAL"], ["Couvrir la photorésistance 2 min", "veilleuse allumée (si activée)"], ["Passer devant le détecteur (photorésistance couverte)", "pleine puissance, retour en douceur après 1 min"], ["Alimentation de labo à " + (lfp ? "11,9" : "11,7") + " V à la place de la batterie", "lumière coupée"]],
+        chaine: () => [[{ t: "Panneau " + wcStd + " Wc", c: "#e9b400" }, { t: "Régulateur PWM\n10 A", c: "#495057" }, { t: "Batterie 12 V\n" + ahStd + " Ah", c: "#d62828" }, { t: "Sortie charge\nfusible 2 A", c: "#d62828" }, { t: (esp ? "ESP32" : "Nano") + " → MOSFET\nprojecteur", c: "#c2255c" }]],
+        alertes: lfp ? ["LiFePO4 : ne se charge pas sous 0 °C ; dehors l'hiver, préférer l'AGM ou une batterie LiFePO4 avec chauffage / coupure de charge au froid."] : [] };
+    },
+  };
+
+  const CODE_RADAR = String.raw`// Radar pédagogique (mesure de vitesse) — Atelier Créateur (Oodadou)
+// Radar Doppler 24 GHz CDM324 + ampli : la fréquence du signal est proportionnelle à la vitesse
+// (≈ 44,7 Hz par km/h à 24,125 GHz). Écran : vitesse de chaque passage ; page web http://radar.local :
+// journal des passages, répartition par tranche de vitesse, export CSV. Option : photo par une ESP32-CAM
+// au-delà d'une vitesse (voie privée uniquement, voir la fiche).
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include <Wire.h>
+#include <Adafruit_SSD1306.h>
+#include <time.h>
+#define PHOTO 0                                    // 1 = demande une photo à l'ESP32-CAM au-delà de SEUIL_PHOTO
+const char* WIFI_SSID = "NOM_DE_TON_WIFI";
+const char* WIFI_PASS = "MOT_DE_PASSE_WIFI";
+const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
+const char* CAMERA = "http://radar-cam.local";
+const int PIN_RADAR = 27;
+const float HZ_PAR_KMH = 44.7;                     // CDM324 à 24,125 GHz
+float ANGLE_DEG = 15;                              // angle entre l'axe du radar et la route : la vitesse est corrigée (1 / cos)
+float V_MIN = 7, SEUIL_PHOTO = 50, LIMITE = 30;    // km/h : en dessous de V_MIN on ignore (piétons, feuillage)
+const int NMAX = 300;
+struct Passage { uint32_t quand; uint16_t v; };
+Passage P[NMAX]; int nP = 0; volatile unsigned long fronts = 0;
+float vMax = 0, vAff = 0; unsigned long tDernier = 0, tAff = 0; bool enCours = false;
+uint32_t tranches[8] = {0};                        // 0-10, 10-20 … 70+ (cumul depuis la mise à zéro)
+WebServer web(80); Preferences pref; Adafruit_SSD1306 ecran(128, 64, &Wire, -1);
+void IRAM_ATTR front() { fronts++; }
+float corr() { return 1.0 / cos(ANGLE_DEG * 3.14159 / 180.0); }
+String date(uint32_t e) { time_t t = e; struct tm m; localtime_r(&t, &m); char b[20]; snprintf(b, sizeof(b), "%02d/%02d %02d:%02d:%02d", m.tm_mday, m.tm_mon + 1, m.tm_hour, m.tm_min, m.tm_sec); return String(b); }
+void fin() {   // fin d'un passage : on garde la vitesse maxi mesurée
+  int v = (int)(vMax + 0.5); enCours = false; vMax = 0; if (v < V_MIN) return;
+  if (nP == NMAX) { memmove(P, P + 1, sizeof(Passage) * (NMAX - 1)); nP--; } P[nP++] = { (uint32_t)time(nullptr), (uint16_t)v };
+  tranches[min(7, v / 10)]++; pref.putBytes("tr", tranches, sizeof(tranches)); vAff = v; tAff = millis();
+#if PHOTO
+  if (v >= SEUIL_PHOTO && WiFi.status() == WL_CONNECTED) { HTTPClient h; h.setTimeout(3000); h.begin(String(CAMERA) + "/photo?v=" + String(v)); h.GET(); h.end(); }
+#endif
+}
+String page() {
+  String s = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=10><title>Radar</title><body style='font-family:sans-serif;max-width:560px;margin:auto;padding:10px'><h2>Radar pédagogique</h2>";
+  uint32_t tot = 0, trop = 0; for (int i = 0; i < 8; i++) tot += tranches[i]; for (int i = 0; i < nP; i++) if (P[i].v > LIMITE) trop++;
+  s += "<p>" + String(tot) + " passages comptés · " + String(nP) + " en mémoire, dont " + String(trop) + " au-dessus de " + String((int)LIMITE) + " km/h</p><table>";
+  for (int i = 0; i < 8; i++) { int w = tot ? tranches[i] * 300 / tot : 0; s += "<tr><td>" + String(i * 10) + (i < 7 ? "–" + String(i * 10 + 10) : "+") + " km/h</td><td><div style='background:" + String(i * 10 >= LIMITE ? "#c33" : "#3a7") + ";height:14px;width:" + String(w) + "px'></div></td><td>" + String(tranches[i]) + "</td></tr>"; }
+  s += "</table><p><a href=/csv>Télécharger le journal (CSV)</a> · <a href=/raz onclick=\"return confirm('Remettre les compteurs à zéro ?')\">remise à zéro</a></p><h3>Derniers passages</h3><ul>";
+  for (int i = nP - 1; i >= 0 && i >= nP - 30; i--) s += "<li>" + date(P[i].quand) + " — <b>" + String(P[i].v) + " km/h</b></li>";
+  return s + "</ul></body>";
+}
+void setup() {
+  Serial.begin(115200); pinMode(PIN_RADAR, INPUT); attachInterrupt(digitalPinToInterrupt(PIN_RADAR), front, RISING);
+  ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C); ecran.setTextColor(SSD1306_WHITE);
+  pref.begin("radar", false); if (pref.getBytesLength("tr") == sizeof(tranches)) pref.getBytes("tr", tranches, sizeof(tranches));
+  WiFi.mode(WIFI_STA); WiFi.setHostname("radar"); WiFi.begin(WIFI_SSID, WIFI_PASS); for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) { WiFi.mode(WIFI_AP_STA); WiFi.softAP("Radar", "vitesse1234"); WiFi.begin(WIFI_SSID, WIFI_PASS); }
+  MDNS.begin("radar"); configTzTime(TZ_INFO, "pool.ntp.org");
+  web.on("/", []() { web.send(200, "text/html; charset=utf-8", page()); });
+  web.on("/csv", []() { String c = "date;vitesse_kmh\n"; for (int i = 0; i < nP; i++) c += date(P[i].quand) + ";" + String(P[i].v) + "\n"; web.sendHeader("Content-Disposition", "attachment; filename=radar.csv"); web.send(200, "text/csv", c); });
+  web.on("/raz", []() { memset(tranches, 0, sizeof(tranches)); nP = 0; pref.putBytes("tr", tranches, sizeof(tranches)); web.sendHeader("Location", "/"); web.send(303); });
+  web.begin();
+}
+void loop() {
+  web.handleClient();
+  static unsigned long tF = 0; unsigned long t = millis();
+  if (t - tF >= 100) {   // fenêtre de 100 ms : fréquence = fronts × 10
+    noInterrupts(); unsigned long n = fronts; fronts = 0; interrupts(); tF = t;
+    float v = n * 10.0 / HZ_PAR_KMH * corr();
+    if (v >= V_MIN && v < 250) { enCours = true; tDernier = t; if (v > vMax) vMax = v; }
+    else if (enCours && t - tDernier > 1000) fin();                // plus rien depuis 1 s : le véhicule est passé
+    ecran.clearDisplay(); ecran.setTextSize(4); ecran.setCursor(4, 8);
+    int a = enCours ? (int)vMax : (t - tAff < 5000 ? (int)vAff : 0); if (a) ecran.print(a); else ecran.print("--");
+    ecran.setTextSize(1); ecran.setCursor(90, 40); ecran.print("km/h"); ecran.setCursor(0, 56); if (a > LIMITE) ecran.print("RALENTISSEZ"); ecran.display();
+  }
+}
+`;
+  const CODE_RADAR_CAM = String.raw`// Radar pédagogique — appareil photo ESP32-CAM (niveau Pro) — Atelier Créateur (Oodadou)
+// Reçoit http://radar-cam.local/photo?v=57 du radar et enregistre une photo horodatée sur la carte microSD
+// (fichier AAAAMMJJ_HHMMSS_57kmh.jpg). Page / : nombre de photos et place libre.
+// À n'utiliser que sur une voie privée (chemin, cour, parking privé) : voir la fiche.
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <time.h>
+#include "esp_camera.h"
+#include "FS.h"
+#include "SD_MMC.h"
+const char* WIFI_SSID = "NOM_DE_TON_WIFI";
+const char* WIFI_PASS = "MOT_DE_PASSE_WIFI";
+const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
+WebServer web(80); int nPhotos = 0;
+bool camera() {   // brochage de l'ESP32-CAM AI-Thinker
+  camera_config_t c; c.ledc_channel = LEDC_CHANNEL_0; c.ledc_timer = LEDC_TIMER_0;
+  c.pin_d0 = 5; c.pin_d1 = 18; c.pin_d2 = 19; c.pin_d3 = 21; c.pin_d4 = 36; c.pin_d5 = 39; c.pin_d6 = 34; c.pin_d7 = 35;
+  c.pin_xclk = 0; c.pin_pclk = 22; c.pin_vsync = 25; c.pin_href = 23; c.pin_sccb_sda = 26; c.pin_sccb_scl = 27; c.pin_pwdn = 32; c.pin_reset = -1;
+  c.xclk_freq_hz = 20000000; c.pixel_format = PIXFORMAT_JPEG; c.frame_size = FRAMESIZE_UXGA; c.jpeg_quality = 12; c.fb_count = 1;
+  return esp_camera_init(&c) == ESP_OK;
+}
+void photo() {
+  int v = web.arg("v").toInt(); camera_fb_t* fb = esp_camera_fb_get(); if (!fb) { web.send(500, "text/plain", "camera"); return; }
+  struct tm m; char nom[48]; if (getLocalTime(&m, 50)) snprintf(nom, sizeof(nom), "/%04d%02d%02d_%02d%02d%02d_%dkmh.jpg", m.tm_year + 1900, m.tm_mon + 1, m.tm_mday, m.tm_hour, m.tm_min, m.tm_sec, v); else snprintf(nom, sizeof(nom), "/photo_%lu_%dkmh.jpg", millis(), v);
+  File f = SD_MMC.open(nom, FILE_WRITE); if (f) { f.write(fb->buf, fb->len); f.close(); nPhotos++; }
+  esp_camera_fb_return(fb); web.send(200, "text/plain", nom);
+}
+void setup() {
+  Serial.begin(115200);
+  if (!camera()) Serial.println("Camera absente"); if (!SD_MMC.begin("/sdcard", true)) Serial.println("Carte microSD absente");
+  WiFi.mode(WIFI_STA); WiFi.setHostname("radar-cam"); WiFi.begin(WIFI_SSID, WIFI_PASS); for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  MDNS.begin("radar-cam"); configTzTime(TZ_INFO, "pool.ntp.org");
+  web.on("/photo", photo);
+  web.on("/", []() { web.send(200, "text/html; charset=utf-8", "<meta charset=utf-8><p>Appareil photo du radar : " + String(nPhotos) + " photo(s) depuis le démarrage, " + String((uint32_t)((SD_MMC.totalBytes() - SD_MMC.usedBytes()) / 1048576)) + " Mo libres. Les photos se lisent en retirant la carte microSD.</p>"); });
+  web.begin();
+}
+void loop() { web.handleClient(); }
+`;
+  KITS.e_radar_vitesse = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — ESP32 + radar 24 GHz : écran, journal, statistiques, CSV"], ["pro", "Pro — + photo par ESP32-CAM au-delà d'une vitesse (voie privée)"]] },
+      { id: "limite", label: "Limitation affichée", unit: "km/h", type: "num", def: 30, min: 10, max: 90, step: 10 },
+      { id: "photo", label: "Photo au-delà de", unit: "km/h", type: "num", def: 50, min: 15, max: 130, step: 5, si: (p) => p.niveau === "pro" },
+      { id: "angle", label: "Angle entre le radar et la route", unit: "°", type: "num", def: 15, min: 0, max: 40 },
+      { id: "alim", label: "Alimentation", type: "sel", def: "secteur", options: [["secteur", "Bloc USB 5 V (prise extérieure)"], ["batterie", "Batterie USB 20 000 mAh (≈ 1 à 2 jours)"]] },
+    ],
+    niveaux: [["base", "Base"], ["pro", "Pro"]],
+    compare: [["Mesure", "radar Doppler 24 GHz, 7 à 200 km/h, correction de l'angle", "idem"], ["Affichage", "écran (vitesse, « RALENTISSEZ »)", "idem"], ["Journal", "300 derniers passages, répartition par tranche, CSV", "idem"], ["Photo", "—", "ESP32-CAM : photo horodatée sur carte microSD au-delà du seuil"]],
+    evolution: "Même boîtier : le niveau Pro ajoute l'ESP32-CAM à côté et un paramètre dans le programme.",
+    build(p) {
+      const pro = p.niveau === "pro", blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["VIN ← USB 5 V", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "rad", k: "cdm324", side: "L", titre: "Radar CDM324 + ampli (sortie créneaux 3,3 V)", pins: [["+5V (radar et ampli)", "+5V"], ["GND", "GND"], ["sortie (comparateur, pull-up vers 3V3)", null]] }); fils.push({ a: "rad.sortie (comparateur, pull-up vers 3V3)", b: "mcu.GPIO 27", t: "ON", lab: "interruption" });
+      blocs.push({ id: "ol", k: "oled", side: "R", titre: "Écran OLED (vitesse)", pins: [["VCC", "3V3"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "ol.SDA", b: "mcu.GPIO 21", t: "I2C" }, { a: "ol.SCL", b: "mcu.GPIO 22", t: "I2C" });
+      if (pro) blocs.push({ id: "cam", k: "espcam", side: "R", titre: "ESP32-CAM (photo, Wi-Fi, carte microSD)", dehors: true, pins: [["5V", "+5V"], ["GND", "GND"]] });
+      extra.push(["Boîtier étanche avec fenêtre plastique (le radar traverse le plastique, PAS le métal ni le verre teinté) + support orientable", 1, 15, "boîtier ABS IP65 150 × 110 × 70, fenêtre polycarbonate", "RS, Conrad"],
+        [p.alim === "batterie" ? "Batterie USB 20 000 mAh + câble" : "Bloc USB 5 V 2 A certifié CE + câble USB 3 m (prise extérieure protégée)", 1, p.alim === "batterie" ? 25 : 12, p.alim === "batterie" ? "batterie USB 20 000 mAh" : "chargeur 5 V 2 A", "magasins"]);
+      if (pro) extra.push(["Carte microSD 16 à 32 Go (classe 10)", 1, 6, "microSD 32 Go", "magasins"]);
+      runs.push({ a: "Radar → ESP32 (même boîtier)", L: 0.2, ref: "fils 0,22 mm², le plus courts possible", note: "Fils courts et torsadés entre le radar et l'ampli : le signal fait quelques millivolts." });
+      const code = repl(CODE_RADAR, [["#define PHOTO 0", "#define PHOTO " + (pro ? 1 : 0)], ["float ANGLE_DEG = 15;", "float ANGLE_DEG = " + Math.round(p.angle) + ";"], ["float V_MIN = 7, SEUIL_PHOTO = 50, LIMITE = 30;", "float V_MIN = 7, SEUIL_PHOTO = " + Math.round(p.photo) + ", LIMITE = " + Math.round(p.limite) + ";"]]);
+      const cosA = Math.cos(p.angle * Math.PI / 180);
+      return { boitier: "meuble", lieu: "dans le boîtier", plaqueL: 120, autonome: [p.alim === "batterie" ? "Batterie USB 20 000 mAh" : "Bloc USB 5 V 2 A", p.alim === "batterie" ? 25 : 10, "USB 5 V", "magasins"], bilanAlim: ["ESP32 + radar + écran ≈ " + (pro ? "1,6" : "0,9") + " W" + (pro ? " (ESP32-CAM comprise)" : "") + (p.alim === "batterie" ? " : une batterie USB de 20 000 mAh tient environ " + Math.round(74 / (pro ? 1.6 : 0.9)) + " h." : " : bloc USB sur une prise extérieure protégée.")], blocs, fils, runs, extra, w12: 0, code, code2: pro ? CODE_RADAR_CAM : undefined, titre2: pro ? "Programme de l'ESP32-CAM (photo)" : undefined, biblio: ["Adafruit SSD1306 + Adafruit GFX"], biblio2: pro ? ["carte « AI Thinker ESP32-CAM » (paquet ESP32 d'Espressif), aucune bibliothèque à ajouter"] : undefined, horsTotal: "",
+        conception: ["Radar Doppler 24 GHz (CDM324) : l'onde renvoyée par un véhicule revient décalée en fréquence, de 44,7 Hz par km/h. L'ampli met en forme ce signal en créneaux, l'ESP32 compte les fronts sur des fenêtres de 100 ms et garde la vitesse maxi de chaque passage (fin du passage : 1 s sans signal).",
+          "Angle : le radar ne mesure que la vitesse dans son axe. Posé à " + Math.round(p.angle) + "° de la route, il lit " + Math.round(cosA * 100) + " % de la vitesse : le programme corrige (× " + fr(1 / cosA, 2) + "). Au-delà de 25°, l'erreur augmente vite : viser 10 à 20°.",
+          "Portée utile : 10 à 20 m pour une voiture. Il ne distingue pas le sens de circulation (le CDM324 n'a qu'une voie), et deux véhicules en même temps donnent la vitesse du plus rapide.",
+          "Écran : vitesse du passage 5 s, « RALENTISSEZ » au-dessus de " + Math.round(p.limite) + " km/h (radar pédagogique). Page web http://radar.local : nombre de passages, répartition par tranches de 10 km/h, 30 derniers passages, export CSV des 300 derniers (ouvrable dans Excel).",
+          pro ? "Photo : au-delà de " + Math.round(p.photo) + " km/h, le radar demande une photo à l'ESP32-CAM (Wi-Fi), qui l'enregistre sur sa carte microSD avec la date, l'heure et la vitesse dans le nom du fichier." : ""].filter(Boolean),
+        montage: ["Radar dans le boîtier, derrière la fenêtre en plastique, antennes (face plate dorée) vers la route ; rien de métallique devant.", "Support à 1 m de haut environ, en bord de voie, orienté à 10 à 20° vers les véhicules qui arrivent ; régler ANGLE_DEG en conséquence.", "Ampli : régler le gain (potentiomètre) au plus bas qui détecte encore une voiture à 20 m (sinon les arbres qui bougent comptent).", "Téléverser (Wi-Fi en haut du programme), vérifier l'heure sur la page web."].concat(pro ? ["ESP32-CAM : carte microSD formatée en FAT32, programmée avec son adaptateur USB (ESP32-CAM-MB), même Wi-Fi ; la fixer pour cadrer la zone de mesure."] : []),
+        essais: [["Agiter la main devant le radar", "quelques km/h, ignorés sous 7 km/h"], ["Voiture à vitesse stable (compteur à 30 km/h, passager qui lit l'écran)", "28 à 32 km/h ; sinon corriger l'angle ou CAL"], ["Page web après quelques passages", "journal, tranches, CSV téléchargeable"]].concat(pro ? [["Passage au-dessus du seuil photo", "photo nommée …_XXkmh.jpg sur la carte microSD"]] : []),
+        chaine: () => [[{ t: p.alim === "batterie" ? "Batterie USB" : "Bloc USB 5 V", c: "#f08c00" }, { t: "ESP32 + radar\n+ écran", c: "#1c7ed6" }].concat(pro ? [{ t: "ESP32-CAM\n(Wi-Fi)", c: "#1c7ed6" }] : [])],
+        alertes: ["Appareil pédagogique, non homologué : ses mesures n'ont aucune valeur pour verbaliser ou prouver un excès de vitesse.", "Voie publique : en France, un particulier n'a pas le droit de filmer ou photographier la voie publique (CNIL), ni d'enregistrer des plaques d'immatriculation. La mesure et l'affichage de la vitesse sans photo sont possibles ; la photo est réservée à une voie privée (chemin, cour, parking privé), avec un panneau d'information. Un radar pédagogique sur la voie publique se pose avec l'accord de la mairie.", "Ne pas placer l'appareil de façon à gêner ou distraire les conducteurs (pas d'éblouissement, pas sur la chaussée)."] };
+    },
+  };
+
+  const CODE_BAL = String.raw`// Boîte aux lettres connectée — Atelier Créateur (Oodadou)
+// L'ESP32 dort (quelques µA) ; il se réveille quand la trappe s'ouvre (courrier déposé) ou quand la porte s'ouvre
+// (courrier relevé), envoie une notification sur le téléphone et se rendort. Un accu 18650 tient des mois.
+// Tous les jours : niveau de l'accu ; alerte quand il faut le recharger.
+#include <WiFi.h>
+#include <HTTPClient.h>
+const char* WIFI_SSID = "NOM_DE_TON_WIFI";
+const char* WIFI_PASS = "MOT_DE_PASSE_WIFI";
+const char* NTFY_SUJET = "boite-lettres-k3d9";
+const int PIN_TRAPPE = 33, PIN_PORTE = 32, PIN_VBAT = 35;   // contacts vers 3V3, résistance 100 kΩ vers la masse
+const float VBAT_K = 2.0;                                   // pont 100 k / 100 k sur l'accu
+const float V_RECHARGE = 3.45;
+RTC_DATA_ATTR int courrier = 0; RTC_DATA_ATTR int jours = 0;
+float vbat() { long s = 0; for (int i = 0; i < 8; i++) s += analogReadMilliVolts(PIN_VBAT); return s / 8.0 / 1000.0 * VBAT_K; }
+bool envoie(const String& titre, const String& msg) {
+  WiFi.mode(WIFI_STA); WiFi.begin(WIFI_SSID, WIFI_PASS); for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) return false;
+  HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", titre); int r = h.POST(msg); h.end(); return r > 0;
+}
+void setup() {
+  esp_sleep_wakeup_cause_t c = esp_sleep_get_wakeup_cause(); float v = vbat(); String pile = " (accu " + String(v, 2) + " V" + String(v < V_RECHARGE ? " : A RECHARGER" : "") + ")";
+  if (c == ESP_SLEEP_WAKEUP_EXT1) {
+    uint64_t q = esp_sleep_get_ext1_wakeup_status();
+    if (q & (1ULL << PIN_TRAPPE)) { courrier++; envoie("Courrier !", "Du courrier vient d'arriver" + String(courrier > 1 ? " (" + String(courrier) + " passages depuis le dernier releve)" : "") + "." + pile); }
+    else if (q & (1ULL << PIN_PORTE)) { if (courrier) envoie("Courrier releve", "La boite a ete videe." + pile); courrier = 0; }
+    delay(3000);   // attendre que la trappe se referme (pas de rafale de notifications)
+  } else if (c == ESP_SLEEP_WAKEUP_TIMER) { jours++; if (v < V_RECHARGE) envoie("Boite aux lettres", "Accu a recharger" + pile); }
+  else envoie("Boite aux lettres", "Demarrage" + pile);
+  esp_sleep_enable_ext1_wakeup((1ULL << PIN_TRAPPE) | (1ULL << PIN_PORTE), ESP_EXT1_WAKEUP_ANY_HIGH);
+  esp_sleep_enable_timer_wakeup(24ULL * 3600ULL * 1000000ULL);
+  esp_deep_sleep_start();
+}
+void loop() {}
+`;
+  KITS.e_boite_lettres = {
+    params: [{ id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — ESP32 en veille profonde, Wi-Fi, notification courrier / relevé"]] },
+      { id: "porte", label: "Contact sur la porte de relève", type: "sel", def: "oui", options: [["oui", "Oui : « courrier relevé » remet à zéro"], ["non", "Non : seulement la trappe"]] }],
+    niveaux: [["base", "Base"]],
+    compare: [["Fonction", "notification « courrier ! » à l'ouverture de la trappe, « relevé » à l'ouverture de la porte, niveau de l'accu chaque jour ; plusieurs mois sur un accu 18650"]],
+    evolution: "Si le Wi-Fi n'arrive pas jusqu'à la boîte : même montage avec une carte LoRa (voir « Ruche connectée en LoRa ») et un récepteur dans la maison.",
+    build(p) {
+      const po = p.porte === "oui", blocs = [], fils = [], runs = [], extra = [];
+      blocs.push({ id: "mcu", k: "esp32lp", side: "M", titre: "ESP32 basse consommation (FireBeetle)", pins: [["BAT ← accu 18650", null], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      blocs.push({ id: "ils", k: "ilsPorte", side: "L", titre: "Contact de la trappe (100 kΩ vers GND)", pins: [["fil 1", "3V3"], ["fil 2", null]] }); fils.push({ a: "ils.fil 2", b: "mcu.GPIO 33", t: "ON", lab: "réveil" });
+      if (po) { blocs.push({ id: "ilp", k: "ilsPorte", side: "L", titre: "Contact de la porte de relève (100 kΩ vers GND)", pins: [["fil 1", "3V3"], ["fil 2", null]] }); fils.push({ a: "ilp.fil 2", b: "mcu.GPIO 32", t: "ON", lab: "réveil" }); }
+      blocs.push({ id: "vb", titre: "Pont 100 kΩ / 100 kΩ (tension de l'accu)", side: "L", pins: [["haut ← + accu", null], ["bas", "GND"]] }); fils.push({ a: "vb.haut ← + accu", b: "mcu.GPIO 35", t: "AN" });
+      blocs.push({ id: "acc", k: "li18650", titre: "Accu 18650 + chargeur USB-C" });
+      extra.push(["Boîtier étanche 80 × 60 × 35 mm + adhésif double face extérieur, aimants néodyme Ø 8 mm pour les contacts", 1, 8, "boîtier ABS IP65", "RS, Conrad, magasins"]);
+      runs.push({ a: "Contacts (trappe" + (po ? ", porte" : "") + ")", L: 0.5, ref: "câble 2 × 0,22 mm² par contact", note: "Contacts collés dans la boîte, à l'abri de la pluie ; aimant sur la trappe, le contact se FERME quand elle s'ouvre (ou contact normalement fermé + inverser la logique)." });
+      return { boitier: "meuble", lieu: "dans la boîte aux lettres", plaqueL: 80, autonome: ["Accu 18650 (recharge USB-C tous les quelques mois)", 0, "accu 18650", "magasins"], bilanAlim: ["Veille profonde ≈ 0,02 mA (FireBeetle) ; chaque notification ≈ 3 s à 120 mA. Avec 3 ouvertures par jour, un accu de 3 000 mAh tient 6 mois et plus.", "Le Wi-Fi doit arriver jusqu'à la boîte (tester avec le téléphone posé dedans, boîte fermée : une boîte en métal arrête le Wi-Fi, sortir l'antenne ou percer une fenêtre en plastique)."], blocs, fils, runs, extra, w12: 0, code: CODE_BAL, biblio: [], horsTotal: "",
+        conception: ["L'ESP32 passe sa vie en veille profonde (quelques µA). Le contact de la trappe le réveille : il se connecte au Wi-Fi, envoie « Courrier ! » sur le téléphone (appli ntfy, sujet « boite-lettres-k3d9 » à changer) et se rendort en 5 s environ." + (po ? " Le contact de la porte de relève envoie « courrier relevé » et remet le compteur à zéro." : ""), "Une fois par jour, il mesure l'accu et prévient quand il faut le recharger (sous 3,45 V).", "Carte FireBeetle ou LOLIN D32 : faible consommation en veille et chargeur d'accu intégré ; une carte ESP32 ordinaire consomme 100 fois plus en veille (régulateur et puce USB)."],
+        montage: ["Contacts : aimant collé sur la trappe, contact sur le cadre, réglés pour se fermer à l'ouverture ; 100 kΩ entre l'entrée et la masse.", "Boîtier collé en haut de la boîte, à l'abri du courrier ; accu chargé.", "Téléverser (Wi-Fi et sujet ntfy en haut du programme) ; au démarrage, une notification « Démarrage » arrive."],
+        essais: [["Ouvrir la trappe", "« Courrier ! » sur le téléphone en moins de 10 s"]].concat(po ? [["Ouvrir la porte de relève", "« Courrier relevé »"]] : []).concat([["Courant en veille (multimètre en série sur l'accu)", "moins de 0,1 mA"]]),
+        chaine: () => [[{ t: "Accu 18650\n(USB-C)", c: "#f08c00" }, { t: "ESP32 FireBeetle\nveille profonde", c: "#1c7ed6" }, { t: "Contacts trappe" + (po ? "\n+ porte" : ""), c: "#1c7ed6" }]],
+        alertes: [] };
+    },
+  };
+  if (G.ELEC) [["e_chatiere", "Chatière programmable (entrée / sortie, couvre-feu, puce)", "Arduino Nano ou ESP32", "Intermédiaire", "Une chatière du commerce et deux petits verrous motorisés : modes Libre, Fermée, Entrée seule, Sortie seule, et couvre-feu (le chat peut rentrer le soir mais ne ressort que le matin). Confort : sur le téléphone, journal des passages, « dedans / dehors » ; Pro : seuls tes chats entrent (lecture de leur puce), notification à chaque passage.", CODE_CHAT_BASE],
+    ["e_lampe_solaire", "Lampe d'extérieur solaire à détection (crépusculaire + mouvement)", "Arduino Nano ou ESP32", "Débutant", "Projecteur LED alimenté par un panneau solaire et une batterie : la nuit seulement, veilleuse douce en début de soirée, pleine lumière quand quelqu'un passe, extinction en douceur ; batterie protégée. Panneau et batterie calculés pour décembre. Confort : page web, passages de la nuit, notification.", CODE_LAMPE],
+    ["e_radar_vitesse", "Radar pédagogique : vitesse des véhicules, journal, photo (voie privée)", "ESP32 (+ ESP32-CAM)", "Intermédiaire", "Mesure la vitesse des véhicules avec un radar Doppler 24 GHz, l'affiche (« RALENTISSEZ »), garde un journal des passages avec statistiques et export Excel ; option photo horodatée au-delà d'une vitesse, réservée à une voie privée.", CODE_RADAR],
+    ["e_boite_lettres", "Boîte aux lettres connectée (notification « courrier ! »)", "ESP32 basse consommation", "Débutant", "Un contact sur la trappe réveille l'ESP32 qui envoie « Courrier ! » sur le téléphone ; « relevé » quand on vide la boîte. Des mois sur un accu 18650.", CODE_BAL]].forEach(([id, titre, carte, niveau, resume, code]) => {
+    if (!G.ELEC.some((x) => x.id === id)) G.ELEC.push({ id, titre, carte, niveau, liens: [], resume, materiel: [["Voir la réalisation clé en main", 1, 0]], cablage: [], biblio: [], code, etapes: [] }); });
+  // =====================================================================================================
+  // Vague 35 (idées des forums : r/woodworking, r/esp32, Hackaday, forum Arduino) : qualité de l'air de l'atelier, porte de garage
+  Object.assign(LIB, {
+    pms5003: { w: 50, h: 38, nom: "Capteur de particules fines PMS5003 (PM1 / PM2,5 / PM10) + adaptateur", ref: "Plantower PMS5003 — Adafruit 3686 ✓ (Mouser 485-3686, avec adaptateur pas de 2,54 mm)", ou: "Mouser, Gotronic, AliExpress", prix: 35, din: 0, ma5: 100 },
+    scd41: { w: 26, h: 23, nom: "Capteur de CO2 « vrai » SCD41 (Sensirion) + température / humidité, I2C", ref: "Adafruit 5190 ✓ (Mouser 485-5190) ; SCD40 (Adafruit 5187) moins cher, suffit jusqu'à 2 000 ppm", ou: "Mouser, Gotronic", prix: 45, din: 0, ma5: 20 },
+  });
+  const CODE_AIR_BASE = String.raw`// Qualité de l'air de l'atelier — NIVEAU BASE (Arduino Nano) — Atelier Créateur (Oodadou)
+// Un capteur laser PMS5003 mesure les poussières fines (PM2,5 et PM10 : celles du ponçage et de la scie, qui restent
+// en l'air des heures et vont au fond des poumons). Au-dessus du seuil, le purificateur (ou l'extracteur) démarre ;
+// il s'arrête quand l'air est redevenu propre depuis quelques minutes. Bouton : marche forcée 30 min (ou arrêt).
+#include <SoftwareSerial.h>
+#include <Wire.h>
+#include <Adafruit_SSD1306.h>
+const int PIN_PMS_RX = 8, PIN_PMS_TX = 9, PIN_RELAIS = 7, PIN_BOUTON = 2, PIN_LED = 13;
+const int SEUIL_ON = 35;                    // µg/m³ de PM2,5 : démarrage (repère OMS : 15 en moyenne sur 24 h)
+const int SEUIL_OFF = 12;                   // µg/m³ : air redevenu propre
+const unsigned long APRES_MS = 10UL * 60000UL;   // marche encore 10 min après être repassé sous SEUIL_OFF
+const unsigned long FORCE_MS = 30UL * 60000UL;
+SoftwareSerial pms(PIN_PMS_RX, PIN_PMS_TX);
+Adafruit_SSD1306 ecran(128, 64, &Wire, -1);
+uint8_t buf[32]; int nb = 0; int pm1 = -1, pm25 = -1, pm10 = -1;
+unsigned long tMesure = 0, tPropre = 0, tForce = 0; bool marche = false, force = false;
+bool lirePMS() {
+  while (pms.available()) { uint8_t c = pms.read();
+    if (nb == 0 && c != 0x42) continue; if (nb == 1 && c != 0x4D) { nb = 0; continue; }
+    buf[nb++] = c;
+    if (nb == 32) { nb = 0; uint16_t s = 0; for (int i = 0; i < 30; i++) s += buf[i];
+      if (s != (uint16_t)((buf[30] << 8) | buf[31])) return false;
+      pm1 = (buf[10] << 8) | buf[11]; pm25 = (buf[12] << 8) | buf[13]; pm10 = (buf[14] << 8) | buf[15]; tMesure = millis(); return true; } }
+  return false;
+}
+void setup() {
+  pinMode(PIN_RELAIS, OUTPUT); digitalWrite(PIN_RELAIS, LOW); pinMode(PIN_LED, OUTPUT); pinMode(PIN_BOUTON, INPUT_PULLUP);
+  pms.begin(9600); ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C); ecran.setTextColor(SSD1306_WHITE);
+}
+void loop() {
+  unsigned long t = millis();
+  if (lirePMS()) {
+    if (pm25 >= SEUIL_ON) { marche = true; tPropre = 0; }
+    else if (marche && pm25 <= SEUIL_OFF) { if (!tPropre) tPropre = t; if (t - tPropre > APRES_MS) marche = false; }
+    else tPropre = 0;
+  }
+  bool panne = (t - tMesure > 30000UL);                        // plus de mesure depuis 30 s : capteur débranché ou en panne
+  if (digitalRead(PIN_BOUTON) == LOW) { delay(40); force = !force; tForce = t; while (digitalRead(PIN_BOUTON) == LOW) delay(10); }
+  if (force && t - tForce > FORCE_MS) force = false;
+  bool on = force || marche || panne;                          // capteur en panne : on ventile (sécurité)
+  digitalWrite(PIN_RELAIS, on ? HIGH : LOW);
+  digitalWrite(PIN_LED, panne ? ((t / 300) % 2) : on);
+  ecran.clearDisplay(); ecran.setTextSize(1); ecran.setCursor(0, 0); ecran.print("Air de l'atelier");
+  ecran.setTextSize(2); ecran.setCursor(0, 14);
+  if (panne) ecran.print("CAPTEUR ?"); else { ecran.print(pm25); ecran.setTextSize(1); ecran.print(" ug/m3 PM2.5"); }
+  ecran.setTextSize(1); ecran.setCursor(0, 36); ecran.print("PM10 "); ecran.print(pm10); ecran.print("  PM1 "); ecran.print(pm1);
+  ecran.setCursor(0, 50); ecran.print(force ? "MARCHE FORCEE" : on ? "PURIFICATEUR EN MARCHE" : "air propre");
+  ecran.display();
+  delay(200);
+}
+`;
+  const CODE_AIR_ESP = String.raw`// Qualité de l'air de l'atelier — NIVEAU CONFORT (ESP32) — Atelier Créateur (Oodadou)
+// Poussières fines (PMS5003) + CO2 « vrai » (SCD41, lu directement en I2C) + température / humidité.
+// Le purificateur / extracteur démarre sur les poussières OU sur le CO2 (atelier fermé, poêle, soudure, vernis),
+// page web http://air-atelier.local (mesures, courbe 24 h, réglage des seuils), alertes sur le téléphone (ntfy).
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include <Wire.h>
+#include <Adafruit_SSD1306.h>
+const char* WIFI_NOM = "MaBox";
+const char* WIFI_MDP = "motdepasse";
+const char* NTFY_SUJET = "air-atelier-r7k2";      // sujet secret de l'appli ntfy : à changer
+const int PIN_PMS_RX = 16, PIN_RELAIS = 25, PIN_BOUTON = 4;
+const uint8_t SCD_ADR = 0x62;
+WebServer web(80); Preferences pref; Adafruit_SSD1306 ecran(128, 64, &Wire, -1);
+int seuilPM = 35, seuilCO2 = 1200;
+const int SEUIL_PM_OFF = 12, SEUIL_CO2_OFF = 800; const unsigned long APRES_MS = 10UL * 60000UL, FORCE_MS = 30UL * 60000UL;
+uint8_t buf[32]; int nb = 0; int pm1 = -1, pm25 = -1, pm10 = -1, co2 = -1; float tAir = 0, hAir = 0;
+unsigned long tPMS = 0, tSCD = 0, tLu = 0, tPropre = 0, tForce = 0, tAl[3] = {0}; bool marche = false, force = false;
+int h25[96], hco2[96]; int nh = 0; unsigned long tHist = 0; long cumPM = 0, cumCO2 = 0; int nCum = 0;   // 24 h, un point par quart d'heure
+bool lirePMS() {
+  while (Serial2.available()) { uint8_t c = Serial2.read();
+    if (nb == 0 && c != 0x42) continue; if (nb == 1 && c != 0x4D) { nb = 0; continue; }
+    buf[nb++] = c;
+    if (nb == 32) { nb = 0; uint16_t s = 0; for (int i = 0; i < 30; i++) s += buf[i];
+      if (s != (uint16_t)((buf[30] << 8) | buf[31])) return false;
+      pm1 = (buf[10] << 8) | buf[11]; pm25 = (buf[12] << 8) | buf[13]; pm10 = (buf[14] << 8) | buf[15]; tPMS = millis(); return true; } }
+  return false;
+}
+void scdCmd(uint16_t c) { Wire.beginTransmission(SCD_ADR); Wire.write((uint8_t)(c >> 8)); Wire.write((uint8_t)(c & 0xFF)); Wire.endTransmission(); }
+uint8_t crc8(uint8_t a, uint8_t b) { uint8_t c = 0xFF; uint8_t d[2] = {a, b}; for (int i = 0; i < 2; i++) { c ^= d[i]; for (int k = 0; k < 8; k++) c = (c & 0x80) ? (uint8_t)((c << 1) ^ 0x31) : (uint8_t)(c << 1); } return c; }
+bool lireSCD() {                                   // toutes les 5 s (mesure périodique du SCD41)
+  scdCmd(0xEC05); delay(2);
+  if (Wire.requestFrom((int)SCD_ADR, 9) != 9) return false;
+  uint16_t v[3];
+  for (int i = 0; i < 3; i++) { uint8_t a = Wire.read(), b = Wire.read(), c = Wire.read(); if (crc8(a, b) != c) return false; v[i] = (a << 8) | b; }
+  if (v[0] == 0) return false;
+  co2 = v[0]; tAir = -45.0 + 175.0 * v[1] / 65535.0; hAir = 100.0 * v[2] / 65535.0; tSCD = millis(); return true;
+}
+void ntfy(int k, const String& ti, const String& m) {
+  if (WiFi.status() != WL_CONNECTED || (tAl[k] && millis() - tAl[k] < 2UL * 3600000UL)) return; tAl[k] = millis();
+  HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end();
+}
+String courbe(int* a, int mx, const char* coul) {
+  String s = "<svg viewBox='0 0 96 40' style='width:100%;height:80px;background:#f6f6f6'><polyline fill='none' stroke='" + String(coul) + "' stroke-width='1' points='";
+  for (int i = 0; i < nh; i++) s += String(i) + "," + String(40 - min(40, a[i] * 40 / mx)) + " ";
+  return s + "'/></svg>";
+}
+void pageWeb() {
+  if (web.hasArg("pm")) { seuilPM = constrain(web.arg("pm").toInt(), 10, 200); seuilCO2 = constrain(web.arg("co2").toInt(), 600, 3000); pref.putInt("pm", seuilPM); pref.putInt("co2", seuilCO2); }
+  if (web.hasArg("force")) { force = !force; tForce = millis(); }
+  String s = "<!doctype html><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=20><title>Air de l'atelier</title><body style='font-family:sans-serif;max-width:480px;margin:auto;padding:10px'><h2>Air de l'atelier</h2>";
+  s += "<p style='font-size:20px'>PM2,5 <b>" + String(pm25) + "</b> µg/m³ · PM10 " + String(pm10) + "<br>CO2 <b>" + String(co2) + "</b> ppm · " + String(tAir, 1) + " °C · " + String(hAir, 0) + " %</p>";
+  s += "<p>Purificateur : <b>" + String(force ? "marche forcée" : marche ? "en marche" : "arrêté") + "</b> <a href='/?force=1'>[marche / arrêt forcé]</a></p>";
+  s += "<h3>24 h : poussières</h3>" + courbe(h25, 100, "#c92a2a") + "<h3>24 h : CO2</h3>" + courbe(hco2, 3000, "#1c7ed6");
+  s += "<form><h3>Seuils de démarrage</h3>PM2,5 <input name=pm size=4 value=" + String(seuilPM) + "> µg/m³ · CO2 <input name=co2 size=5 value=" + String(seuilCO2) + "> ppm <button>OK</button></form>";
+  s += "<p style='color:#666;font-size:13px'>Repères : PM2,5 sous 15 µg/m³ = bon ; au-delà de 35 = ventiler. CO2 extérieur ≈ 420 ppm ; au-delà de 1 200 = aérer.</p></body>";
+  web.send(200, "text/html; charset=utf-8", s);
+}
+void setup() {
+  pinMode(PIN_RELAIS, OUTPUT); digitalWrite(PIN_RELAIS, LOW); pinMode(PIN_BOUTON, INPUT_PULLUP);
+  Serial2.begin(9600, SERIAL_8N1, PIN_PMS_RX, -1);
+  Wire.begin(21, 22); ecran.begin(SSD1306_SWITCHCAPVCC, 0x3C); ecran.setTextColor(SSD1306_WHITE);
+  scdCmd(0x21B1);                                   // start_periodic_measurement : une mesure toutes les 5 s
+  pref.begin("air", false); seuilPM = pref.getInt("pm", 35); seuilCO2 = pref.getInt("co2", 1200);
+  WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(WIFI_NOM, WIFI_MDP); for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  if (WiFi.status() != WL_CONNECTED) { WiFi.mode(WIFI_AP); WiFi.softAP("AirAtelier", "atelier2024"); }
+  MDNS.begin("air-atelier"); web.on("/", pageWeb);
+  web.on("/json", []() { web.send(200, "application/json", "{\"pm25\":" + String(pm25) + ",\"pm10\":" + String(pm10) + ",\"co2\":" + String(co2) + ",\"t\":" + String(tAir, 1) + ",\"h\":" + String(hAir, 0) + ",\"marche\":" + String(marche || force ? 1 : 0) + "}"); });
+  web.begin();
+}
+void loop() {
+  web.handleClient(); unsigned long t = millis();
+  lirePMS();
+  if (t - tLu > 5200UL) { tLu = t; lireSCD(); }
+  bool pannePM = t - tPMS > 30000UL, panneCO2 = t - tSCD > 60000UL;
+  bool sale = (!pannePM && pm25 >= seuilPM) || (!panneCO2 && co2 >= seuilCO2);
+  bool propre = (pannePM || pm25 <= SEUIL_PM_OFF) && (panneCO2 || co2 <= SEUIL_CO2_OFF);
+  if (sale) { marche = true; tPropre = 0; }
+  else if (marche && propre) { if (!tPropre) tPropre = t; if (t - tPropre > APRES_MS) marche = false; }
+  else tPropre = 0;
+  if (digitalRead(PIN_BOUTON) == LOW) { delay(40); force = !force; tForce = t; while (digitalRead(PIN_BOUTON) == LOW) delay(10); }
+  if (force && t - tForce > FORCE_MS) force = false;
+  bool on = force || marche || (pannePM && panneCO2);
+  digitalWrite(PIN_RELAIS, on ? HIGH : LOW);
+  if (!pannePM && pm25 > 3 * seuilPM) ntfy(0, "Atelier : air très chargé", "PM2,5 = " + String(pm25) + " µg/m3. Porte le masque FFP2, vérifie l'aspiration.");
+  if (!panneCO2 && co2 > 2000) ntfy(1, "Atelier : CO2 élevé", "CO2 = " + String(co2) + " ppm. Aère l'atelier.");
+  if (pannePM || panneCO2) ntfy(2, "Atelier : capteur muet", String(pannePM ? "Capteur de poussières" : "Capteur de CO2") + " sans mesure : vérifie les fils.");
+  if (!pannePM) { cumPM += pm25; cumCO2 += max(0, co2); nCum++; }
+  if (t - tHist > 900000UL && nCum) { tHist = t; if (nh == 96) { for (int i = 1; i < 96; i++) { h25[i - 1] = h25[i]; hco2[i - 1] = hco2[i]; } nh--; } h25[nh] = cumPM / nCum; hco2[nh] = cumCO2 / nCum; nh++; cumPM = cumCO2 = 0; nCum = 0; }
+  ecran.clearDisplay(); ecran.setTextSize(1); ecran.setCursor(0, 0); ecran.print("PM2.5 "); ecran.print(pm25); ecran.print(" ug/m3");
+  ecran.setCursor(0, 14); ecran.print("CO2   "); ecran.print(co2); ecran.print(" ppm");
+  ecran.setCursor(0, 28); ecran.print(tAir, 1); ecran.print(" C  "); ecran.print(hAir, 0); ecran.print(" %");
+  ecran.setCursor(0, 50); ecran.print(force ? "MARCHE FORCEE" : on ? "PURIFICATEUR EN MARCHE" : "air propre"); ecran.display();
+  delay(50);
+}
+`;
+  KITS.e_air_atelier = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — Nano, poussières fines, écran, purificateur automatique"], ["confort", "Confort — ESP32, + CO2, page web, courbes 24 h, alertes téléphone"]] },
+      { id: "app", label: "Appareil commandé", type: "sel", def: "purif", options: [["purif", "Purificateur / caisson filtrant (ventilateur + filtres F7–F9)"], ["extr", "Extracteur d'air (vers l'extérieur)"]] },
+      { id: "wV", label: "Puissance de l'appareil", unit: "W", type: "num", def: 120, min: 10, max: 1000, step: 10 },
+    ],
+    niveaux: [["base", "Base"], ["confort", "Confort"]],
+    compare: [["Carte", "Arduino Nano", "ESP32 (Wi-Fi)"], ["Mesures", "poussières PM1 / PM2,5 / PM10", "+ CO2, température, humidité"], ["Commande", "démarre au-dessus du seuil, s'arrête 10 min après le retour à l'air propre", "idem sur poussières OU CO2, seuils réglables sur la page web"], ["Suivi", "écran, bouton marche forcée 30 min", "+ page web, courbes 24 h, alertes téléphone"]],
+    evolution: "Même coffret, même prise commandée : Confort remplace le Nano par un ESP32 et ajoute le capteur de CO2 sur le bus de l'écran.",
+    build(p) {
+      const esp = p.niveau === "confort", blocs = [], fils = [], runs = [], extra = [], V = esp ? "3V3" : "+5V", pin = (a, g) => esp ? "GPIO " + g : a, ext = p.app === "extr";
+      blocs.push({ id: "mcu", k: esp ? "esp32" : "nano", side: "M", titre: esp ? "ESP32 DevKit" : "Arduino Nano", pins: esp ? [["VIN (5 V)", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] : [["5V", "+5V"], ["GND", "GND"]] });
+      blocs.push({ id: "pms", k: "pms5003", dehors: true, side: "L", titre: "Capteur de poussières PMS5003 (dans le flux d'air, hors du coffret)", pins: [["VCC (5 V)", "+5V"], ["GND", "GND"], ["TX → carte", null]] }); fils.push({ a: "pms.TX → carte", b: "mcu." + pin("D8", 16), t: "UART" });
+      blocs.push({ id: "ol", k: "oled", side: "R", titre: "Écran OLED (bus I2C)", pins: [["VCC", V], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "ol.SDA", b: "mcu." + pin("A4", 21), t: "I2C" }, { a: "ol.SCL", b: "mcu." + pin("A5", 22), t: "I2C" });
+      if (esp) { blocs.push({ id: "co", k: "scd41", dehors: true, side: "L", titre: "Capteur de CO2 SCD41 (même bus I2C, adresse 0x62)", pins: [["VIN", "3V3"], ["GND", "GND"], ["SDA", null], ["SCL", null]] }); fils.push({ a: "co.SDA", b: "mcu.GPIO 21", t: "I2C" }, { a: "co.SCL", b: "mcu.GPIO 22", t: "I2C" }); }
+      blocs.push({ id: "rel", k: "relais1", side: "R", titre: "Relais 10 A → prise du " + (ext ? "extracteur" : "purificateur"), pins: [["VCC", "+5V"], ["GND", "GND"], ["IN", null]] }); fils.push({ a: "rel.IN", b: "mcu." + pin("D7", 25), t: "ON" });
+      blocs.push({ id: "bt", k: "bouton", side: "L", titre: "Bouton « marche forcée 30 min / arrêt »", pins: [["contact 1", null], ["contact 2", "GND"]] }); fils.push({ a: "bt.contact 1", b: "mcu." + pin("D2", 4), t: "ON", lab: "pull-up interne" });
+      if (!esp) { blocs.push({ id: "led", k: "led", side: "R", titre: "Voyant « en marche » (clignote : capteur en panne)", pins: [["anode (330 Ω)", null], ["cathode", "GND"]] }); fils.push({ a: "led.anode (330 Ω)", b: "mcu.D13", t: "ON" }); }
+      blocs.push({ id: "buck", k: "buck", titre: "Convertisseur 12 V → 5 V" });
+      runs.push({ a: "Capteur(s) dans le flux d'air", L: 1.5, ref: "câble 4 × 0,25 mm² blindé (rallonge du capteur)", note: "Capteur à 1,2–1,5 m de haut, au milieu de l'atelier, loin de la sortie d'air du purificateur et de l'aspirateur ; PMS5003 ouverture vers le bas (la poussière ne s'y dépose pas). Au-delà de 2 m pour l'I2C : rester sous 1 m pour le SCD41 ou placer tout le coffret près des capteurs." });
+      runs.push({ a: "Prise « " + (ext ? "extracteur" : "purificateur") + " » (" + p.wV + " W)", court: ext ? "extracteur" : "purificateur", t: "ac", L: 0.3, I: p.wV / 230, prot: "disjoncteur 2 A du coffret" });
+      extra.push(["Prise 16 A 2P+T en saillie (appareil commandé) + fiche d'entrée 16 A", 2, 6, "prise saillie IP55", "Würth, magasins de bricolage"]);
+      if (!ext) extra.push(["Caisson filtrant « Corsi-Rosenthal » : ventilateur + 4 filtres plissés F7 à F9 (ou MERV 13) en cube, scotchés ; ou purificateur du commerce à filtre HEPA", 1, 60, "filtres plissés 500 × 500 × 50 F7/F9", "magasins de bricolage, Amazon"]);
+      else extra.push(["Extracteur d'air (ventilateur hélicoïde ou tubulaire) + grille + entrée d'air neuf de l'autre côté de l'atelier", 1, 80, "extracteur mural Ø 150–250", "magasins de bricolage"]);
+      const code = esp ? CODE_AIR_ESP : CODE_AIR_BASE;
+      const conception = [
+        "Capteur laser PMS5003 : il compte les particules fines toutes les secondes. PM2,5 = poussières de moins de 2,5 µm (ponçage, fumée, scie) : invisibles, elles restent en suspension des heures et vont au fond des poumons. Repères : moins de 15 µg/m³ bon, plus de 35 il faut filtrer, plus de 100 : masque FFP2 obligatoire.",
+        (ext ? "L'extracteur" : "Le purificateur") + " démarre au-dessus de 35 µg/m³ et s'arrête 10 min après être redescendu sous 12 µg/m³ : il ne fait pas du « marche-arrêt » à chaque coup de ponceuse.",
+        "Capteur muet plus de 30 s (débranché, en panne) : l'appareil tourne par sécurité et le voyant clignote.",
+        ext ? "Extracteur : prévoir une entrée d'air neuf de l'autre côté de l'atelier, sinon il tire l'air par les portes (et l'hiver, la chaleur du poêle)." : "Caisson filtrant « Corsi-Rosenthal » (idée très partagée sur les forums) : un ventilateur posé sur 4 filtres plissés F7 à F9 assemblés en cube ; filtre 5 à 10 fois le volume de l'atelier par heure pour quelques dizaines d'euros. Changer les filtres quand ils sont gris foncé.",
+        "Ce montage ne remplace PAS l'aspiration à la source (aspirateur sur l'outil) ni le masque : il nettoie l'air qui reste après."];
+      if (esp) conception.push("CO2 « vrai » (capteur photoacoustique SCD41, pas une estimation) : plus de 1 200 ppm = air confiné (atelier fermé, poêle, colle, vernis), l'appareil démarre aussi ; alerte au-dessus de 2 000 ppm. Page web http://air-atelier.local : mesures, courbes des 24 dernières heures, seuils réglables, marche forcée ; /json pour le tableau de bord de la maison ; alertes sur le téléphone (appli ntfy, sujet « air-atelier-r7k2 » à changer).");
+      return { blocs, fils, runs, extra, w12: 0, code, biblio: ["Adafruit SSD1306", "Adafruit GFX Library"], horsTotal: "électronique et prises ; le " + (ext ? "extracteur" : "caisson filtrant") + " est compté à part",
+        conception,
+        montage: ["TOUT HORS TENSION. Coffret fermé ; la prise commandée sur le coffret ou à côté.", "PMS5003 : utiliser l'adaptateur fourni (pas de 2,54 mm) ; 5 V pour le ventilateur du capteur, mais sa sortie TX est en 3,3 V : branchée directement sur la carte.", esp ? "SCD41 sur le même bus I2C que l'écran (SDA 21, SCL 22) ; le capteur hors du coffret, à l'air libre (pas dans le flux chaud du convertisseur)." : "Nano : le PMS5003 est lu par un port série logiciel sur D8 (D9 non utilisé).", "Relais : contact NO en série sur la phase de la prise commandée ; neutre et terre en direct.", "Régler le convertisseur à 5,1 V avant de brancher la carte, puis téléverser" + (esp ? " (Wi-Fi et sujet ntfy en haut du programme)." : ".")],
+        essais: [["Taper deux chiffons poussiéreux (ou passer la ponceuse) près du capteur", "PM2,5 grimpe au-dessus de 35 µg/m³, l'appareil démarre en moins de 5 s"], ["Laisser retomber", "arrêt 10 min après le retour sous 12 µg/m³"], ["Débrancher le capteur", "marche par sécurité, voyant clignotant" + (esp ? ", alerte sur le téléphone" : "")]].concat(esp ? [["Souffler doucement vers le SCD41 (à 30 cm)", "CO2 qui monte au-dessus de 1 500 ppm en 10 à 20 s"]] : []),
+        chaine: (r) => chaineSecteur(r, [[{ t: "Prise « " + (ext ? "extracteur" : "purificateur") + " »\n" + p.wV + " W", c: "#8b5a2b" }]]),
+        alertes: ["Un capteur de poussières n'est pas un détecteur d'incendie : garder un détecteur de fumée dans l'atelier.", "Ponçage de bois exotiques, MDF, peintures anciennes (plomb) : masque FFP2/FFP3 en plus, quoi que dise le capteur."] };
+    },
+  };
+
+  const CODE_GARAGE = String.raw`// Porte de garage / portail pilotable au téléphone — Atelier Créateur (Oodadou)
+// L'ESP32 ne remplace rien : un relais met un contact sec en parallèle du bouton poussoir de la motorisation
+// (bornes « bouton », « PP », « START » ou « pas à pas » de la carte de la motorisation). Un contact magnétique
+// dit si la porte est fermée. Page web http://garage.local (sur le Wi-Fi de la maison) : état, bouton protégé par
+// un code ; notification sur le téléphone si la porte reste ouverte, et à chaque ouverture / fermeture.
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <HTTPClient.h>
+const char* WIFI_NOM = "MaBox";
+const char* WIFI_MDP = "motdepasse";
+const char* NTFY_SUJET = "garage-maison-q8w3";   // sujet secret de l'appli ntfy : à changer
+const char* CODE = "4729";                        // code à taper sur la page pour actionner : à changer
+#define NB_PORTES 1
+#define COMMANDE 2                                 // 2 = ouvrir et fermer, 1 = ouvrir seulement, 0 = état seulement
+const int OUVERTE_MIN = 15;                        // alerte si ouverte plus de 15 min
+const char* NOMS[2] = {"Porte de garage", "Portail"};
+const int PIN_REL[2] = {25, 26}, PIN_FERME[2] = {32, 33};   // contact « fermée » vers GND, pull-up interne
+WebServer web(80);
+bool ferme[2] = {true, true}; unsigned long tChange[2] = {0, 0}, tAlerte[2] = {0, 0}, tPulse[2] = {0, 0};
+int essais = 0; unsigned long tBlocage = 0;
+void ntfy(const String& ti, const String& m) { if (WiFi.status() != WL_CONNECTED) return; HTTPClient h; h.begin((String("http://ntfy.sh/") + NTFY_SUJET).c_str()); h.addHeader("Title", ti); h.POST(m); h.end(); }
+String duree(unsigned long ms) { unsigned long m = ms / 60000UL; return m < 60 ? String(m) + " min" : String(m / 60) + " h " + String(m % 60) + " min"; }
+void impulsion(int i) { digitalWrite(PIN_REL[i], HIGH); tPulse[i] = millis(); }
+void pageWeb() {
+  String msg = "";
+  if (web.hasArg("p") && COMMANDE > 0) {
+    int i = constrain(web.arg("p").toInt(), 0, NB_PORTES - 1);
+    if (tBlocage && millis() - tBlocage < 600000UL) msg = "Trop d'essais : attends 10 minutes.";
+    else if (web.arg("code") != CODE) { essais++; msg = "Code faux."; if (essais >= 5) { tBlocage = millis(); essais = 0; ntfy("Garage : codes faux", "5 codes faux de suite sur la page du garage."); } }
+    else if (COMMANDE == 1 && !ferme[i]) msg = "Commande à distance : ouverture seulement (la porte est déjà ouverte).";
+    else { essais = 0; impulsion(i); msg = String(ferme[i] ? "Ouverture" : "Fermeture") + " de : " + NOMS[i]; }
+  }
+  String s = "<!doctype html><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=10;url=/><title>Garage</title><body style='font-family:sans-serif;max-width:480px;margin:auto;padding:10px'><h2>Garage</h2>";
+  if (msg.length()) s += "<p style='background:#fff3bf;padding:8px'>" + msg + "</p>";
+  for (int i = 0; i < NB_PORTES; i++) {
+    s += "<h3>" + String(NOMS[i]) + " : <span style='color:" + String(ferme[i] ? "#2b8a3e" : "#c92a2a") + "'>" + String(ferme[i] ? "FERMÉE" : "OUVERTE") + "</span></h3><p>depuis " + duree(millis() - tChange[i]) + "</p>";
+    if (COMMANDE == 2 || (COMMANDE == 1 && ferme[i])) s += "<form method=post><input type=hidden name=p value=" + String(i) + "><input name=code type=password inputmode=numeric placeholder=code size=6> <button style='font-size:18px'>" + String(ferme[i] ? "Ouvrir" : "Fermer") + "</button></form>";
+  }
+  s += "<p style='color:#666;font-size:13px'>Page accessible seulement sur le Wi-Fi de la maison. À distance : VPN de la box, jamais de port ouvert sur Internet.</p></body>";
+  web.send(200, "text/html; charset=utf-8", s);
+}
+void setup() {
+  for (int i = 0; i < NB_PORTES; i++) { pinMode(PIN_REL[i], OUTPUT); digitalWrite(PIN_REL[i], LOW); pinMode(PIN_FERME[i], INPUT_PULLUP); ferme[i] = digitalRead(PIN_FERME[i]) == LOW; tChange[i] = millis(); }
+  WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(WIFI_NOM, WIFI_MDP); for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(250);
+  MDNS.begin("garage"); web.on("/", pageWeb); web.begin();
+  ntfy("Garage", String("Démarrage : ") + NOMS[0] + (ferme[0] ? " fermée" : " OUVERTE"));
+}
+void loop() {
+  web.handleClient(); unsigned long t = millis();
+  for (int i = 0; i < NB_PORTES; i++) {
+    if (tPulse[i] && t - tPulse[i] > 500) { digitalWrite(PIN_REL[i], LOW); tPulse[i] = 0; }   // impulsion de 0,5 s, comme un appui
+    bool f = digitalRead(PIN_FERME[i]) == LOW;
+    if (f != ferme[i]) { delay(50); if ((digitalRead(PIN_FERME[i]) == LOW) == f) { ferme[i] = f; tChange[i] = t; tAlerte[i] = 0; ntfy(NOMS[i], f ? "Fermée." : "Ouverte."); } }
+    if (!ferme[i] && t - tChange[i] > (unsigned long)OUVERTE_MIN * 60000UL && (!tAlerte[i] || t - tAlerte[i] > 3600000UL)) { tAlerte[i] = t; ntfy(String(NOMS[i]) + " restée ouverte", "Ouverte depuis " + duree(t - tChange[i]) + "."); }
+  }
+  delay(5);
+}
+`;
+  KITS.e_garage = {
+    params: [
+      { id: "niveau", label: "Niveau", type: "sel", def: "base", options: [["base", "Base — ESP32 : état de la porte, commande au téléphone (Wi-Fi de la maison), alerte « restée ouverte »"]] },
+      { id: "portes", label: "Nombre de motorisations", type: "sel", def: "1", options: [["1", "Une (porte de garage ou portail)"], ["2", "Deux (porte de garage + portail)"]] },
+      { id: "cmd", label: "Commande depuis le téléphone", type: "sel", def: "2", options: [["2", "Ouvrir et fermer (motorisation avec cellules photo / détection d'obstacle)"], ["1", "Ouvrir seulement"], ["0", "Aucune : état et alertes seulement"]] },
+      { id: "dM", label: "Distance boîtier → carte de la motorisation", unit: "m", type: "num", def: 2, min: 0.3, max: 30, step: 0.5 },
+      { id: "dC", label: "Distance boîtier → contact de la porte", unit: "m", type: "num", def: 4, min: 0.5, max: 30, step: 0.5 },
+    ],
+    niveaux: [["base", "Base"]],
+    compare: [["Fonction", "état ouverte / fermée, ouvrir / fermer depuis le téléphone (code), notification à chaque mouvement et si la porte reste ouverte"]],
+    evolution: "Ajouter une seconde motorisation (portail) : un relais et un contact de plus, même boîtier.",
+    build(p) {
+      const n = Number(p.portes) || 1, cmd = Number(p.cmd), blocs = [], fils = [], runs = [], extra = [], NOMS = ["porte de garage", "portail"];
+      blocs.push({ id: "mcu", k: "esp32", side: "M", titre: "ESP32 DevKit", pins: [["5V ← USB", "+5V"], ["GND", "GND"], ["3V3 (sortie)", "3V3"]] });
+      for (let i = 0; i < n; i++) {
+        if (cmd > 0) { blocs.push({ id: "r" + i, k: "relais1", side: "R", titre: "Relais : contact sec → bouton de la motorisation (" + NOMS[i] + ")", pins: [["VCC", "+5V"], ["GND", "GND"], ["IN", null]] }); fils.push({ a: "r" + i + ".IN", b: "mcu.GPIO " + [25, 26][i], t: "ON", lab: "impulsion 0,5 s" }); }
+        blocs.push({ id: "c" + i, k: "ilsPorte", side: "L", titre: "Contact « fermée » (" + NOMS[i] + ")", pins: [["fil 1", null], ["fil 2", "GND"]] }); fils.push({ a: "c" + i + ".fil 1", b: "mcu.GPIO " + [32, 33][i], t: "ON", lab: "pull-up interne" });
+        if (cmd > 0) runs.push({ a: "Boîtier → bornes « bouton » de la motorisation (" + NOMS[i] + ")", L: p.dM, ref: "câble 2 × 0,5 mm²", note: "Sur les bornes prévues pour un bouton poussoir extérieur (« PP », « START », « pas à pas », « K », selon la notice), en parallèle du bouton existant. Jamais sur le 230 V ou le moteur." });
+        runs.push({ a: "Boîtier → contact de la " + NOMS[i], L: p.dC, ref: "câble 2 × 0,22 mm² (alarme)", note: "Contact ILS à visser (modèle « garage » en aluminium pour porte métallique), aimant sur la porte : contact fermé quand la porte est fermée." });
+      }
+      extra.push(["Contact ILS de sol ou à visser pour porte de garage (boîtier alu, câble 1 m) si la porte est métallique", n, 12, "contact magnétique de garage NF à visser", "magasins d'alarme, Conrad"], ["Boîtier plastique (ESP32 + relais) près de la motorisation, à l'abri", 1, 8, "boîtier ABS IP54", "Conrad, RS"]);
+      const code = repl(CODE_GARAGE, [["#define NB_PORTES 1", "#define NB_PORTES " + n], ["#define COMMANDE 2", "#define COMMANDE " + cmd]]);
+      return { boitier: "meuble", lieu: "dans le boîtier, près de la motorisation", plaqueL: 110, autonome: USB5, bilanAlim: bilanUSB(1.5), blocs, fils, runs, extra, w12: 0, code, biblio: [], horsTotal: "",
+        conception: ["Rien n'est modifié dans la motorisation : le relais ferme un contact sec 0,5 s, exactement comme un appui sur le bouton mural (la plupart des motorisations ont des bornes pour un bouton extérieur ou une commande « pas à pas »).", "Un contact magnétique dit si la porte est fermée ; la page affiche l'état réel (pas seulement « j'ai appuyé »).", cmd === 2 ? "Fermeture à distance : uniquement si la motorisation a des cellules photo / une détection d'obstacle en état de marche (obligatoire sur les portes motorisées, norme EN 12453) ; personne ne doit pouvoir être pris sous la porte." : cmd === 1 ? "Commande limitée à l'ouverture : la fermeture se fait sur place (on voit qu'il n'y a personne dessous)." : "Pas de commande : le boîtier surveille seulement.", "Notifications sur le téléphone (appli ntfy, sujet « garage-maison-q8w3 » à changer) : à chaque ouverture et fermeture, et si la porte reste ouverte plus de 15 min (rappel toutes les heures).", "Sécurité : la page n'est visible que sur le Wi-Fi de la maison, et chaque commande demande un code (5 codes faux → blocage 10 min + alerte). Pour l'utiliser de loin : le VPN de la box (Freebox, Livebox, Bbox le proposent), jamais une redirection de port vers le boîtier."],
+        montage: ["MOTORISATION HORS TENSION (disjoncteur) avant d'ouvrir son capot.", "Repérer dans la notice les bornes du bouton poussoir extérieur ; y raccorder le contact NO (commun + travail) du relais, en parallèle de ce qui y est déjà.", "Contact magnétique sur le cadre, aimant sur la porte, réglés pour se fermer porte fermée (moins de 10 mm d'écart).", "Changer le code, le Wi-Fi et le sujet ntfy en haut du programme, téléverser."],
+        essais: [["Porte fermée puis ouverte à la main / avec la télécommande", "la page passe de FERMÉE à OUVERTE, notification"], ["« Ouvrir » sur la page avec le bon code", "la porte s'ouvre comme avec le bouton mural"], ["Code faux 5 fois", "blocage 10 min + alerte"], ["Laisser la porte ouverte 15 min", "notification « restée ouverte »"]].concat(cmd === 2 ? [["Fermer avec un carton sous la porte, devant les cellules", "la motorisation refuse ou remonte (si non : ne pas utiliser la fermeture à distance)"]] : []),
+        chaine: () => [[{ t: "Bloc USB 5 V", c: "#f08c00" }, { t: "ESP32\nWi-Fi", c: "#1c7ed6" }, { t: "Relais → bornes\n« bouton »", c: "#1c7ed6" }, { t: "Motorisation\n(inchangée)", c: "#8b5a2b" }]],
+        alertes: ["Fermeture à distance seulement avec une motorisation munie de cellules photo / détection d'obstacle qui fonctionnent.", "Ne jamais ouvrir de port de la box vers ce boîtier : utiliser le VPN de la box pour un accès à distance."] };
+    },
+  };
+  if (G.ELEC) [["e_air_atelier", "Qualité de l'air de l'atelier (poussières fines, CO2) : purificateur automatique", "Arduino Nano ou ESP32", "Débutant", "Un capteur laser mesure les poussières fines du ponçage et de la scie ; au-dessus du seuil, le purificateur (caisson filtrant « Corsi-Rosenthal ») ou l'extracteur démarre, puis s'arrête quand l'air est redevenu propre. Confort : + CO2, page web, courbes 24 h, alertes téléphone.", CODE_AIR_BASE],
+    ["e_garage", "Porte de garage / portail pilotable au téléphone (état, alerte « restée ouverte »)", "ESP32", "Débutant", "Un relais en parallèle du bouton de la motorisation (rien n'est modifié dedans) et un contact magnétique : état ouverte / fermée, ouvrir / fermer depuis le téléphone avec un code, notification si la porte reste ouverte.", CODE_GARAGE]].forEach(([id, titre, carte, niveau, resume, code]) => {
+    if (!G.ELEC.some((x) => x.id === id)) G.ELEC.push({ id, titre, carte, niveau, liens: [], resume, materiel: [["Voir la réalisation clé en main", 1, 0]], cablage: [], biblio: [], code, etapes: [] }); });
+  // le montage « arrosage 4 zones au téléphone » est le niveau Confort du même kit
+  KITS.e_arrosage_web = Object.assign({}, KITS.e_arrosage, { params: KITS.e_arrosage.params.map((d) => d.id === "niveau" ? Object.assign({}, d, { def: "confort" }) : d) });
+  G.KIT = { LIB, KITS, calc, html, bind, cable, schema, fusible };
+})(window);
