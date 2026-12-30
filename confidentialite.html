@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confidentialité — Atelier Créateur</title>
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --brun: #5a3a1a; --bord: #e5dccb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fffdf8; color: #2b2116; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 16px 40px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  header img { width: 48px; height: 48px; border-radius: 11px; }
+  h1 { font-size: 24px; line-height: 1.2; margin: 0; color: var(--brun); }
+  h2 { font-size: 19px; color: var(--brun); margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--bord); }
+  .date { color: #6b5d4d; font-size: 14px; margin: 0 0 14px; }
+  .bref { background: #f6efe2; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 14px; }
+  .bref ul { margin: 0; padding-left: 20px; }
+  ul { padding-left: 20px; margin: 6px 0; }
+  li { margin: 5px 0; }
+  a { color: #8a4b12; }
+  .chemin { white-space: nowrap; font-weight: 600; }
+  footer { margin-top: 30px; padding-top: 12px; border-top: 1px solid var(--bord); color: #6b5d4d; font-size: 14px; }
+  .cadre .hors-cadre { display: none; }
+</style>
+<script>if (window.top !== window.self) document.documentElement.classList.add("cadre");</script>
+</head>
+<body>
+<main>
+  <header class="hors-cadre"><img src="icon-192.png" alt=""><h1>Confidentialité — Atelier Créateur</h1></header>
+  <p class="date">Dernière mise à jour&nbsp;: 30 décembre 2026 (version 9.66)</p>
+
+  <div class="bref">
+    <ul>
+      <li><b>Sans compte, tout reste sur ton appareil</b> : l'appli n'envoie rien.</li>
+      <li><b>Aucune publicité, aucun traceur, aucune mesure d'audience.</b> Tes données ne sont ni vendues ni utilisées pour te cibler.</li>
+      <li>Le compte est <b>facultatif</b> : il sert seulement à synchroniser tes appareils et à partager des projets.</li>
+      <li>Tu peux <b>tout supprimer à tout moment</b>, depuis l'appli ou depuis la version en ligne.</li>
+    </ul>
+  </div>
+
+  <h2>Ce qui reste sur ton appareil</h2>
+  <p>Tes projets, ton stock, tes notes, tes réglages, tes photos, tes favoris et, si tu en mets, tes clés API d'IA sont enregistrés dans l'appli, sur ton appareil (stockage local de l'appli ou du navigateur). Ils n'en sortent que si tu le demandes&nbsp;: sauvegarde dans un fichier, transfert par QR codes, synchronisation par compte ou partage.</p>
+  <p>Pour te rappeler de sauvegarder, l'appli note aussi, sur l'appareil seulement (ni synchronisé ni dans les sauvegardes)&nbsp;: la date de ta première utilisation, celle de ton dernier fichier de sauvegarde et tes réponses au rappel. Dans la version en ligne, elle demande au navigateur de garder ses données (stockage persistant)&nbsp;; rien n'est envoyé pour cela. Elle note aussi, sur l'appareil seulement, si tu as installé l'appli ou préféré ne plus être prévenu (l'installation elle-même se fait par ton navigateur).</p>
+  <p>Corbeille&nbsp;: un projet que tu supprimes reste 30 jours dans la corbeille de l'appareil (avec ses photos et ses notes), puis il est effacé tout seul, ou tout de suite si tu vides la corbeille. La corbeille reste sur l'appareil&nbsp;: elle n'est ni synchronisée avec ton compte, ni mise dans les sauvegardes, ni envoyée. La suppression d'un projet, elle, est synchronisée avec ton compte comme toute modification&nbsp;: pour qu'un projet supprimé sur un appareil le soit aussi sur les autres (et arrive dans leur corbeille), ton compte garde la liste des projets supprimés ou remis, avec seulement leur numéro interne et la date, jamais leur contenu (90 jours au plus).</p>
+  <p>Pour les effacer&nbsp;: désinstaller l'appli (Android), effacer les données du site dans le navigateur (version en ligne ou fichier PC), ou cocher «&nbsp;Effacer aussi tout ce qui est sur cet appareil&nbsp;» en supprimant ton compte.</p>
+
+  <h2>Le compte de synchronisation (facultatif)</h2>
+  <ul>
+    <li><b>Ce qui est envoyé</b> : ton adresse mail et ton mot de passe, vérifiés par Firebase Authentication (Google)&nbsp;; l'appli ne garde pas ton mot de passe. Puis une copie de tes données de l'appli (projets, stock, notes, réglages, photos, liste d'amis), pour les retrouver sur tes autres appareils.</li>
+    <li><b>Ce qui n'est jamais envoyé</b> : tes clés API d'IA et les réglages de synchronisation.</li>
+    <li><b>Vérification de l'adresse</b>&nbsp;: à la création du compte, Firebase t'envoie un mail avec un lien à ouvrir. Une adresse vérifiée sert à voir les projets qu'un ami t'a réservés (preuve que l'adresse est bien la tienne). L'appli garde seulement «&nbsp;vérifiée&nbsp;: oui ou non&nbsp;», lu dans ta connexion.</li>
+    <li><b>Où</b> : sur les serveurs de Google Firebase (Authentication et Cloud Firestore), le service d'hébergement utilisé par l'appli.</li>
+    <li><b>Qui peut les lire</b> : les règles de sécurité du serveur ne laissent chaque compte lire que ses propres données synchronisées. Elles ne servent qu'à faire fonctionner la synchronisation.</li>
+    <li><b>Combien de temps</b> : tant que ton compte existe.</li>
+  </ul>
+
+  <h2>Le partage entre utilisateurs (facultatif, avec un compte)</h2>
+  <ul>
+    <li><b>Quand tu publies un partage</b>, le serveur garde&nbsp;: le titre, la catégorie, la description, la licence, les fichiers, le nom d'auteur que tu choisis (ou «&nbsp;anonyme&nbsp;»), la date, et ton adresse mail seulement si tu coches «&nbsp;me contacter par mail&nbsp;».</li>
+    <li><b>Qui le voit</b> : tous les utilisateurs connectés (partage pour tout le monde) ou seulement les amis que tu choisis (leur adresse mail est alors enregistrée dans le partage). Le modérateur peut voir les partages pour retirer un contenu signalé.</li>
+    <li><b>Jamais de secret dans ce qui sort de l'appli</b> (fichier de projet, onglet Partage, page HTML, PDF)&nbsp;: ni le nom ni le mot de passe de ta box, ni les noms secrets de tes appareils et de tes alertes, ni les adresses de ton réseau, ni tes photos et tes notes. Les programmes y gardent des exemples («&nbsp;MaBox&nbsp;», «&nbsp;motdepasse&nbsp;»)&nbsp;; un fichier texte que tu joins (.ino, .txt…) est nettoyé de la même façon avant l'envoi, et une sauvegarde complète de tes données est refusée. Un projet que tu reçois prend ses propres noms secrets&nbsp;: ceux de l'auteur ne sont jamais dans le fichier.</li>
+    <li><b>Photos jointes à un partage</b> (JPEG, WebP, et PNG de plus de 1,5&nbsp;Mo)&nbsp;: l'appli les redessine avant l'envoi, en 2&nbsp;560 pixels de côté au plus. Les informations cachées que l'appareil photo y écrit (position GPS, date, modèle) disparaissent. Les photos HEIC partent telles quelles&nbsp;: leur position GPS reste dedans si ton téléphone l'enregistre.</li>
+    <li><b>« Retirer de ma liste »</b>&nbsp;: la liste des partages que tu ne veux plus voir est gardée dans tes données (synchronisées avec ton compte). Elle ne change rien pour l'auteur ni pour les autres.</li>
+    <li><b>Tes amis</b> : les adresses que tu ajoutes dans «&nbsp;Mes amis&nbsp;» restent dans tes données (et dans ton compte si tu synchronises).</li>
+    <li><b>Règles du partage</b> (<a href="regles.html">les lire</a>) : avant ta première publication, l'appli te demande de les accepter&nbsp;; elle garde seulement le fait que tu les as acceptées (dans tes données).</li>
+    <li><b>Signalements</b> : si tu signales un partage, le serveur garde l'identifiant et le titre du partage, l'identifiant technique et le nom d'auteur de la personne qui l'a publié, ta raison, la date et l'identifiant technique de ton compte. Seul le modérateur les lit.</li>
+    <li><b>« Bloquer cette personne »</b>&nbsp;: la liste des personnes que tu bloques (identifiant technique et nom d'auteur) est gardée dans tes données (synchronisées avec ton compte)&nbsp;; elle sert seulement à masquer leurs partages chez toi, et la personne n'en est pas prévenue.</li>
+    <li>Tu peux supprimer tes partages à tout moment&nbsp;; ils sont aussi supprimés avec ton compte.</li>
+  </ul>
+
+  <h2>L'intelligence artificielle (facultative)</h2>
+  <ul>
+    <li><b>Avec un compte d'assistant (copier-coller)</b> : l'appli prépare la demande et la copie&nbsp;; c'est toi qui la colles dans l'assistant de ton choix (Claude, ChatGPT, Gemini, Le Chat, Copilot…). L'appli n'envoie rien elle-même.</li>
+    <li><b>Avec une clé API</b> : ta demande (texte et, si tu en ajoutes une, photo) part directement de ton appareil vers le fournisseur que tu as choisi (Anthropic, OpenAI, Google ou Mistral), avec ta propre clé, et suit les règles de confidentialité de ce fournisseur. La clé reste sur ton appareil&nbsp;: elle n'est jamais synchronisée, sauvegardée ni partagée.</li>
+    <li>Le bouton <b>IA</b> en haut de l'appli coupe tout&nbsp;: plus aucune demande n'est préparée.</li>
+    <li><b>«&nbsp;⚑ Signaler cette réponse de l'IA&nbsp;»</b> (sous chaque réponse)&nbsp;: envoie au modérateur l'outil concerné, ta raison, un extrait de la réponse (1&nbsp;000 caractères au plus, sans noms ni mots de passe Wi-Fi, sans noms secrets ni clés), le nom du fournisseur et du modèle, la version de l'appli, la date et l'identifiant technique de ton compte. Seul le modérateur les lit. Sans compte, le signalement attend dans ton appareil et part à ta prochaine connexion.</li>
+    <li><b>Dépanneur</b> (message d'erreur d'Arduino IDE ou du moniteur série)&nbsp;: l'explication se fait dans l'appli, sans internet. Seul le bouton «&nbsp;Demander à l'IA&nbsp;» envoie le message, comme ci-dessus, et seulement après en avoir retiré les noms et mots de passe Wi-Fi, les noms secrets des appareils, les adresses du réseau et le nom d'utilisateur de l'ordinateur («&nbsp;Voir ce qui part&nbsp;» montre exactement ce qui est envoyé).</li>
+  </ul>
+
+  <h2>Vidéos YouTube (facultatif)</h2>
+  <ul>
+    <li>Quand tu colles le lien d'une vidéo dans <span class="chemin">Créer</span>, l'appli demande à YouTube le titre de cette vidéo (service «&nbsp;oEmbed&nbsp;» de YouTube, ou noembed.com s'il ne répond pas) et charge son image d'aperçu depuis YouTube. Seul le lien de la vidéo est transmis.</li>
+    <li><b>Partager vers l'appli</b> (version en ligne installée)&nbsp;: un lien ou un texte que tu partages depuis une autre appli (YouTube, navigateur…) arrive dans <span class="chemin">Créer</span> comme si tu l'avais collé&nbsp;; rien n'est envoyé pour cela.</li>
+    <li>Avec une clé API Gemini, le lien de la vidéo est envoyé à Google avec ta demande pour que Gemini la regarde. Avec les autres fournisseurs, le titre, le lien et l'image d'aperçu font partie de la demande.</li>
+    <li>Le bouton «&nbsp;▶ Voir des vidéos de fabrication&nbsp;» d'une fiche ouvre simplement une recherche sur YouTube (application ou navigateur)&nbsp;: l'appli ne lit rien en retour.</li>
+    <li><b>Nœuds</b>&nbsp;: quand tu ouvres un nœud (ou la page «&nbsp;lequel pour quoi faire&nbsp;?&nbsp;»), les images d'aperçu des vidéos viennent du serveur d'images de YouTube, et l'appli vérifie au plus une fois par semaine, auprès de YouTube (oEmbed), que chaque vidéo existe toujours. Seul le lien de la vidéo est transmis. Les vidéos s'ouvrent dans YouTube&nbsp;; les étapes écrites marchent sans internet. Les nœuds que tu coches «&nbsp;Je sais le faire&nbsp;» restent dans tes données (et dans ton compte si tu synchronises).</li>
+  </ul>
+
+  <h2>Montages électroniques connectés et «&nbsp;Mes appareils&nbsp;» (facultatif)</h2>
+  <ul>
+    <li>Les montages Wi-Fi que tu fabriques envoient eux-mêmes leurs alertes et leur état au service gratuit <b>ntfy.sh</b>, sous des noms secrets (sujets) tirés au hasard par l'appli. ntfy.sh garde ces messages 12&nbsp;heures. Qui connaît le nom secret peut lire les messages&nbsp;: ne le partage pas. L'état d'un appareil contient ses mesures, son adresse sur ton réseau et, depuis la version 9.45, l'empreinte de son programme (un code de 8 caractères, calculé sans ton Wi-Fi) pour que l'appli te dise s'il est à jour.</li>
+    <li>La mise à jour d'un montage sans câble (page <span class="chemin">/maj</span> de l'appareil) se fait directement entre ton ordinateur et l'appareil, chez toi&nbsp;: le fichier du programme ne passe par aucun serveur.</li>
+    <li>L'écran <span class="chemin">Mes appareils connectés</span> lit ces messages sur ntfy.sh depuis ton téléphone ou ton PC, quand tu l'ouvres et, si tu as des appareils, à l'ouverture de l'appli. La liste de tes appareils et leurs noms secrets restent dans tes données (et dans ton compte si tu synchronises).</li>
+    <li>Les <b>courbes</b> des appareils (les mesures relevées dans leurs messages) sont gardées seulement sur le téléphone ou l'ordinateur qui les a lues, 60&nbsp;jours au plus&nbsp;: jamais synchronisées, sauvegardées ni partagées. «&nbsp;Effacer l'historique&nbsp;» les supprime, comme le retrait d'un appareil.</li>
+    <li><b>Mes Wi-Fi</b> (facultatif)&nbsp;: si tu enregistres le nom et le mot de passe de ta box (<span class="chemin">Réglages › Mes Wi-Fi</span>), ils restent sur ton appareil et, si tu es connecté à ton compte, dans ton compte (pour les retrouver sur tes autres appareils&nbsp;; lisibles seulement par toi). Tu peux choisir «&nbsp;Seulement sur cet appareil&nbsp;»&nbsp;: rien n'est alors envoyé. Ils ne sont jamais mis dans un partage de projet, un fichier de sauvegarde ni un transfert par QR code, et l'appli les écrit dans le programme seulement quand tu le copies ou le télécharges (à l'écran, le mot de passe reste masqué). Le fichier .ino téléchargé et le dossier du projet sur ton ordinateur contiennent donc ton mot de passe Wi-Fi&nbsp;: ne les partage pas tels quels. Sans Wi-Fi enregistré, tu tapes le nom et le mot de passe dans le programme, sur ton ordinateur.</li>
+    <li><b>Appareils Bluetooth</b> (pH-mètre, humidimètre à bois)&nbsp;: l'appli lit leurs mesures de près, sans internet. Les relevés que tu notes et le suivi du séchage restent dans tes données (et dans ton compte si tu synchronises).</li>
+    <li><b>Dossier du projet</b>&nbsp;: sur PC, le bouton 📁 d'un projet écrit ses fichiers dans le dossier que tu choisis sur ton ordinateur. L'appli ne garde que l'accès à ce dossier, sur cet appareil&nbsp;; rien n'est envoyé.</li>
+  </ul>
+
+  <h2>Signaler un problème (facultatif)</h2>
+  <ul>
+    <li><b>Journal des erreurs</b>&nbsp;: quand l'appli rencontre une erreur technique, elle la note sur ton appareil seulement (les 30 dernières&nbsp;: date, version, écran, message et endroit de l'erreur dans le code de l'appli). Les clés, adresses mail, adresses du réseau et chemins de ton ordinateur en sont retirés. Ce journal n'est ni synchronisé, ni sauvegardé, ni partagé&nbsp;; tu peux l'effacer dans <span class="chemin">Menu ☰ › Signaler un problème</span>.</li>
+    <li><b>Ce qui part, et seulement quand tu appuies sur «&nbsp;Envoyer&nbsp;»</b>&nbsp;: ta description et, si tu laisses la case cochée, le rapport technique&nbsp;: version et forme de l'appli, système et navigateur (sans le modèle de l'appareil), taille de l'écran, langue, connexion, compte oui ou non, IA utilisée (éteinte, assistant ou fournisseur de la clé, jamais la clé), place occupée et nombre de projets, derniers écrans visités et dernières erreurs. Jamais tes Wi-Fi, tes clés, ton adresse mail, les noms et le contenu de tes projets, ni tes photos&nbsp;: «&nbsp;Voir ce qui part&nbsp;» montre le texte exact.</li>
+    <li><b>Où</b>&nbsp;: comme les autres signalements, dans la collection «&nbsp;signalements&nbsp;» de Firebase, avec l'identifiant technique de ton compte (il faut être connecté&nbsp;; sans compte, le signalement attend dans l'appareil ta prochaine connexion, 5 au plus). Le modérateur le supprime une fois le problème traité. Il ne te recontacte que si tu as coché «&nbsp;J'accepte d'être recontacté à l'adresse de mon compte&nbsp;».</li>
+    <li>«&nbsp;Copier le rapport&nbsp;» et «&nbsp;Partager&nbsp;» te laissent l'envoyer toi-même, à qui tu veux.</li>
+  </ul>
+
+  <h2>Contact&nbsp;: proposer un projet, une idée, une question (facultatif)</h2>
+  <ul>
+    <li><b>Ce qui part, et seulement quand tu appuies sur «&nbsp;Envoyer&nbsp;»</b>&nbsp;: le sujet choisi (projet, idée ou question), ton titre, ton message, le lien si tu en mets un, ton choix d'être recontacté ou non, la version et la forme de l'appli, et la date. Si tu y tapes le nom ou le mot de passe d'un Wi-Fi enregistré dans l'appli, une clé d'IA ou une adresse de ton réseau, ils en sont retirés.</li>
+    <li><b>Où</b>&nbsp;: comme les signalements, dans la collection «&nbsp;signalements&nbsp;» de Firebase, avec l'identifiant technique de ton compte (sans compte, le message attend dans l'appareil ta prochaine connexion, 5 au plus). Seul le modérateur le lit, et le supprime une fois traité. Il ne te répond que si tu as coché «&nbsp;J'accepte d'être recontacté à l'adresse de mon compte&nbsp;».</li>
+    <li>«&nbsp;Copier le message&nbsp;» te laisse l'envoyer toi-même, par le moyen que tu veux.</li>
+  </ul>
+
+  <h2>Mises à jour et version en ligne</h2>
+  <ul>
+    <li>L'appli Android installée depuis GitHub et le fichier PC lisent la page publique de la dernière version sur GitHub pour proposer les mises à jour. Rien de personnel n'est envoyé (comme pour toute visite de site, GitHub voit l'adresse IP). Cette vérification se coupe dans <span class="chemin">Réglages › Mises à jour</span>.</li>
+    <li>L'appli installée depuis <b>Google Play</b> ne fait pas cette vérification&nbsp;: ses mises à jour arrivent par le Play Store.</li>
+    <li><b>Circuits imprimés</b> (appli Android)&nbsp;: les fichiers des cartes ne sont pas dans l'appli, pour qu'elle reste légère&nbsp;; quand tu demandes celui d'un montage, il se télécharge sur le site de l'appli (GitHub Pages). Rien de personnel n'est envoyé (comme pour toute visite de site, GitHub voit l'adresse IP).</li>
+    <li>La version en ligne est hébergée par GitHub Pages (GitHub, Inc.), qui peut enregistrer des informations techniques de connexion, comme l'adresse IP, pour la sécurité de son service.</li>
+  </ul>
+
+  <h2>Autorisations sur Android</h2>
+  <ul>
+    <li><b>Internet</b> : synchronisation, partage, IA par clé API, écran «&nbsp;Mes appareils&nbsp;» (lu aussi à l'ouverture de l'appli si tu as des appareils) et mises à jour, seulement quand tu t'en sers.</li>
+    <li><b>Appareil photo</b> : photos de projets et lecture des QR codes, seulement quand tu appuies sur le bouton.</li>
+    <li><b>Fichiers</b> (anciennes versions d'Android)&nbsp;: enregistrer les plans, PDF et sauvegardes que tu demandes.</li>
+    <li><b>Notifications</b> : seulement pour les minuteurs que tu lances.</li>
+    <li><b>Appareils à proximité (Bluetooth)</b> : seulement quand tu te connectes à un montage Bluetooth (pH-mètre, humidimètre). L'appli ne s'en sert pas pour savoir où tu es (Android 12 et plus : sans la position).</li>
+    <li><b>Position</b> (Android 11 et plus ancien seulement)&nbsp;: ces versions d'Android l'exigent pour chercher un montage Bluetooth. L'appli ne lit pas ta position et ne l'envoie nulle part.</li>
+  </ul>
+
+  <h2 id="supprimer">Supprimer ton compte et tes données</h2>
+  <ul>
+    <li><b>Dans l'appli</b> : <span class="chemin">Réglages › Synchronisation</span> › «&nbsp;Supprimer mon compte et mes données en ligne&nbsp;» (ton mot de passe est demandé). Sont effacés des serveurs&nbsp;: le compte, tes données synchronisées et tous tes partages. Une case permet d'effacer aussi tout ce qui est sur l'appareil.</li>
+    <li><b>Sans l'appli</b> : ouvre la version en ligne <a href="https://oodadou.github.io/atelier-createur-apk/" target="_blank" rel="noopener">oodadou.github.io/atelier-createur-apk</a>, connecte-toi dans <span class="chemin">Réglages › Synchronisation</span>, puis «&nbsp;Supprimer mon compte et mes données en ligne&nbsp;».</li>
+    <li><b>Mot de passe oublié</b> : le lien «&nbsp;Mot de passe oublié&nbsp;» envoie un mail pour en choisir un nouveau.</li>
+    <li><b>Ce qui reste après la suppression</b> : tes signalements éventuels (pour la modération) et une trace technique sans aucune donnée personnelle (l'identifiant aléatoire du compte et la date), qui empêche un autre appareil encore connecté de renvoyer des données. Les autres appareils connectés au compte se déconnectent tout seuls&nbsp;; ce qu'ils ont en local reste sur eux.</li>
+  </ul>
+
+  <h2>Tes droits</h2>
+  <p>Tu peux consulter et emporter tes données (<span class="chemin">Réglages › Sauvegarder tout dans un fichier</span>), les corriger dans l'appli et tout effacer (voir ci-dessus). Tu peux aussi adresser une réclamation à la CNIL (<a href="https://www.cnil.fr" target="_blank" rel="noopener">cnil.fr</a>).</p>
+
+  <h2>Contact</h2>
+  <p>Pour une question sur tes données ou sur cette page&nbsp;: l'adresse e-mail de contact du développeur, indiquée sur la fiche Google Play de l'appli (rubrique «&nbsp;Coordonnées du développeur&nbsp;»).</p>
+
+  <h2>Modifications</h2>
+  <p>Cette page peut évoluer avec l'appli&nbsp;; la date en haut indique la dernière mise à jour.</p>
+
+  <footer>Atelier Créateur, appli gratuite publiée par Oodadou.<span class="hors-cadre"> · <a href="https://oodadou.github.io/atelier-createur-apk/">Ouvrir l'appli en ligne</a></span></footer>
+</main>
+</body>
+</html>

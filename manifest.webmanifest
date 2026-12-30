@@ -1,0 +1,160 @@
+{
+ "id": "./",
+ "name": "Atelier Créateur",
+ "short_name": "Atelier",
+ "description": "Atelier de poche du bricoleur : meubles, objets, montages électroniques et impression 3D, avec les plans à tes cotes, la liste de courses et chaque étape expliquée. Hors ligne, sans publicité.",
+ "lang": "fr",
+ "dir": "ltr",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#fffdf8",
+ "theme_color": "#5a3a1a",
+ "categories": [
+  "lifestyle",
+  "productivity",
+  "education",
+  "utilities"
+ ],
+ "prefer_related_applications": false,
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Créer une fiche",
+   "short_name": "Créer",
+   "description": "À partir d'une photo, d'une idée ou d'une vidéo YouTube",
+   "url": "./?vue=creer",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Mes projets",
+   "short_name": "Projets",
+   "description": "Tes projets enregistrés",
+   "url": "./?vue=projets",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Mes appareils connectés",
+   "short_name": "Appareils",
+   "description": "L'état et les courbes de tes montages Wi-Fi",
+   "url": "./?vue=appareils",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Partage entre utilisateurs",
+   "short_name": "Partage",
+   "description": "Les projets partagés par les autres",
+   "url": "./?vue=partage",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  }
+ ],
+ "share_target": {
+  "action": "./",
+  "method": "GET",
+  "params": {
+   "title": "titre",
+   "text": "texte",
+   "url": "url"
+  }
+ },
+ "launch_handler": {
+  "client_mode": [
+   "navigate-existing",
+   "auto"
+  ]
+ },
+ "screenshots": [
+  {
+   "src": "captures/ordinateur_1.jpg",
+   "sizes": "1920x1080",
+   "type": "image/jpeg",
+   "form_factor": "wide",
+   "label": "Le catalogue sur ordinateur"
+  },
+  {
+   "src": "captures/ordinateur_2.jpg",
+   "sizes": "1920x1080",
+   "type": "image/jpeg",
+   "form_factor": "wide",
+   "label": "Plans, débit et liste de courses à tes cotes"
+  },
+  {
+   "src": "captures/ordinateur_3.jpg",
+   "sizes": "1920x1080",
+   "type": "image/jpeg",
+   "form_factor": "wide",
+   "label": "Pièces à imprimer en 3D, à tes cotes"
+  },
+  {
+   "src": "captures/telephone_1.jpg",
+   "sizes": "1080x1920",
+   "type": "image/jpeg",
+   "form_factor": "narrow",
+   "label": "Près de 900 modèles à fabriquer, hors ligne"
+  },
+  {
+   "src": "captures/telephone_2.jpg",
+   "sizes": "1080x1920",
+   "type": "image/jpeg",
+   "form_factor": "narrow",
+   "label": "Tes dimensions : tout se recalcule"
+  },
+  {
+   "src": "captures/telephone_3.jpg",
+   "sizes": "1080x1920",
+   "type": "image/jpeg",
+   "form_factor": "narrow",
+   "label": "Câblage électronique pas à pas"
+  }
+ ]
+}
